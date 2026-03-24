@@ -1,0 +1,190 @@
+[
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-xhdpi_ic_add_camera.png.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-xhdpi\\ic_add_camera.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-mdpi_ic_add_camera.png.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-mdpi\\ic_add_camera.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_gallery.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_gallery.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_glass_pill.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_glass_pill.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\xml_file_paths.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\xml\\file_paths.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_camera.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_camera.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_white_pill.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_white_pill.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_usb.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_usb.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_glass_button.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_glass_button.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_stop.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_stop.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_tune.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_tune.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_videocam.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_videocam.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-xxxhdpi_ic_launcher_round.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-xxxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_launcher.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_launcher.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\layout_dialog_camera_settings_menu.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\dialog_camera_settings_menu.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\xml_device_filter.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\xml\\device_filter.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\layout_dialog_camera_adjustment_bar.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\dialog_camera_adjustment_bar.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_settings.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_settings.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_glass_panel.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_glass_panel.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-xxhdpi_ic_launcher_round.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-xxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_glass_panel_pill.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_glass_panel_pill.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\layout_dialog_camera_settings.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\dialog_camera_settings.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_selector_3d_background.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\selector_3d_background.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-hdpi_ic_launcher_round.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-hdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-xxxhdpi_ic_add_camera.png.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-xxxhdpi\\ic_add_camera.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_help.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_help.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_battery_full.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_battery_full.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-xhdpi_ic_launcher_round.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-xhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-ldpi_ic_add_camera.png.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-ldpi\\ic_add_camera.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_capture_panel.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_capture_panel.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_swap_horiz.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_swap_horiz.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\layout_activity_main.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\activity_main.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\color_selector_3d_text.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\color\\selector_3d_text.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-merged_res-4:/mipmap-mdpi_ic_launcher_round.png.flat",
+        "source": "com.example.meuapp3d.app-main-6:/mipmap-mdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-hdpi_ic_add_camera.png.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-hdpi\\ic_add_camera.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_swap_horiz_circle.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_swap_horiz_circle.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_reset.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_reset.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_ic_levels.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\ic_levels.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-anydpi-v24_ic_add_camera.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-anydpi-v24\\ic_add_camera.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_glass_red_round.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_glass_red_round.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable-xxhdpi_ic_add_camera.png.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-pngs-0:\\drawable-xxhdpi\\ic_add_camera.png"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-merged_res-4:\\drawable_bg_glass_pill_dark.xml.flat",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\drawable\\bg_glass_pill_dark.xml"
+    }
+]

@@ -1,0 +1,22 @@
+[
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-mergeDebugResources-3:\\layout\\dialog_camera_settings_menu.xml",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\dialog_camera_settings_menu.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-mergeDebugResources-3:\\layout\\dialog_camera_adjustment_bar.xml",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\dialog_camera_adjustment_bar.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-mergeDebugResources-3:\\layout\\dialog_camera_settings.xml",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\dialog_camera_settings.xml"
+    },
+    {
+        "merged": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-mergeDebugResources-3:\\layout\\activity_main.xml",
+        "source": "C:\\Users\\niclo\\.gradle\\daemon\\9.0-milestone-1\\com.example.meuapp3d.app-main-6:\\layout\\activity_main.xml"
+    },
+    {
+        "merged": "com.example.meuapp3d.app-mergeDebugResources-3:/layout/activity_main.xml",
+        "source": "com.example.meuapp3d.app-main-6:/layout/activity_main.xml"
+    }
+]

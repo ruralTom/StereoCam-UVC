@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg_glass_panel"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Configurações da Câmera"
+        android:textColor="#FFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:layout_marginBottom="16dp"/>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fadeScrollbars="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Helper Layout Template:
+            <TextView text="Param" textColor="#FFF" textSize="14sp"/>
+            <SeekBar ... id="@+id/seekParam"/>
+            <CheckBox ... id="@+id/cbAutoParam" text="Auto" visibility="gone"/>
+            -->
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Brilho (Brightness)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekBrightness" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtBrightness" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Contraste (Contrast)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekContrast" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtContrast" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Matiz (Hue)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekHue" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtHue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+            <CheckBox android:id="@+id/cbAutoHue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto" android:textColor="#FFFFFF" android:buttonTint="#FF4081"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Saturação (Saturation)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekSaturation" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtSaturation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nitidez (Sharpness)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekSharpness" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtSharpness" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gama (Gamma)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekGamma" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtGamma" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Balanço de Branco (White Balance)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekWhiteBalance" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtWhiteBalance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+            <CheckBox android:id="@+id/cbAutoWhiteBalance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto" android:textColor="#FFFFFF" android:buttonTint="#FF4081"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Compensação Luz Fundo (Backlight Comp)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekBacklight" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtBacklight" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ganho (Gain)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekGain" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtGain" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Exposição Absoluta (Exposure)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <SeekBar android:id="@+id/seekExposure" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
+            <TextView android:id="@+id/txtExposure" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
+            <CheckBox android:id="@+id/cbAutoExposure" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto (Aperture Priority)" android:textColor="#FFFFFF" android:buttonTint="#FF4081"/>
+
+            <!-- Power Line Frequency -->
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Frequência de Rede (Power Line Frequency)" android:textColor="#FFFFFF" android:layout_marginTop="16dp"/>
+            <RadioGroup android:id="@+id/rgPowerLine" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_horizontal">
+                <RadioButton android:id="@+id/rbPowerDisabled" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Disable" android:textColor="#BDBDBD" android:buttonTint="#FF4081"/>
+                <RadioButton android:id="@+id/rbPower50" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50Hz" android:textColor="#BDBDBD" android:buttonTint="#FF4081"/>
+                <RadioButton android:id="@+id/rbPower60" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="60Hz" android:textColor="#BDBDBD" android:buttonTint="#FF4081"/>
+                <RadioButton android:id="@+id/rbPowerAuto" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto" android:textColor="#BDBDBD" android:buttonTint="#FF4081"/>
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="* Essas opções dependem do suporte físico da sua câmera USB conectada."
+                android:textColor="#9E9E9E"
+                android:textSize="12sp"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:gravity="center" />
+
+        </LinearLayout>
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="16dp"
+        android:gravity="center">
+
+        <Button
+            android:id="@+id/btnDialogClose"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CLOSE"
+            android:textColor="#FF4081"
+            android:layout_marginEnd="16dp"
+            android:background="?android:attr/selectableItemBackground"
+            style="?android:attr/borderlessButtonStyle"/>
+
+        <Button
+            android:id="@+id/btnDialogReset"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="RESET"
+            android:textColor="#FF4081"
+            android:background="?android:attr/selectableItemBackground"
+            style="?android:attr/borderlessButtonStyle"/>
+    </LinearLayout>
+
+</LinearLayout>

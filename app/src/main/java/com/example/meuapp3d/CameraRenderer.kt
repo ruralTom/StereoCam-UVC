@@ -1,0 +1,912 @@
+package com.example.meuapp3d
+
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.Matrix
+import android.util.Log
+import android.view.Surface
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+
+class CameraRenderer(private val listener: RendererListener, private val context: android.content.Context) : Runnable, SurfaceTexture.OnFrameAvailableListener {
+
+    interface RendererListener {
+        fun onSurfaceCreated(inputSurface: Surface)
+    }
+
+    companion object {
+        const val SAVE_FORMAT_SBS = 0
+        const val SAVE_FORMAT_ANAGLYPH = 1
+        const val SAVE_FORMAT_DUAL = 2
+    }
+
+    private val TAG = "CameraRenderer"
+    private var mRenderThread: Thread? = null
+    private var mIsRunning = false
+    private val mSync = Object()
+    
+    // Display Surface (Output)
+    private var mDisplaySurfaceTexture: SurfaceTexture? = null
+    
+    // Camera Surface (Input)
+    private var mCameraTextureId = -1
+    private var mCameraSurfaceTexture: SurfaceTexture? = null
+    private var mCameraSurface: Surface? = null
+    
+    // EGL
+    private var mEGLDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var mEGLContext: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var mEGLSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var mEGLConfig: EGLConfig? = null
+    
+    // GL Logic
+    private var mProgramId = 0
+    private var mPositionHandle = 0
+    private var mTextureCoordHandle = 0
+    private var mMVPMatrixHandle = 0
+    private var mTextureHandle = 0
+    private var mModeHandle = 0
+    private var mParallaxHHandle = 0
+    private var mParallaxVHandle = 0
+    private var mVignetteStrengthHandle = 0
+    private var mSTMatrixHandle = 0
+    private var mRotate180Handle = 0
+    
+    private val mSTMatrix = FloatArray(16)
+    private val mMVPMatrix = FloatArray(16)
+    
+    // State
+    private var requestRender = false
+    private var mMode = 0 // 0=2D, 1=SBS, 2=Anaglyph
+    private var mParallaxH = 0f
+    private var mParallaxV = 0f
+    private var mVignetteStrength = 0.0f
+    private var mAspectRatio = 0f // 0=Auto, 1.0=1:1, 1.777=16:9, 2.35=21:9, etc
+    private var mRotate180 = false
+    
+    // EIS
+    private var mEisActive = false
+    private var mEisOffsetX = 0f
+    private var mEisOffsetY = 0f
+    private var mEisActiveHandle = 0
+    private var mEisOffsetHandle = 0
+
+    // Recording
+    private var mRecorder: VideoRecorder? = null
+    private var mIsRecording = false
+    private var mRecordingStartRequest = false
+    private var mRecordingStopRequest = false
+    private var mRecFile: java.io.File? = null
+    private var mRecWidth = 0
+    private var mRecHeight = 0
+    private var mRecFormat = SAVE_FORMAT_SBS
+    
+    // Photo Capture
+    private var mCapturePhotoRequest = false
+    private var mCaptureFile: java.io.File? = null
+    private var mCaptureFormat = SAVE_FORMAT_SBS
+    private var mIsCaptureMode = false
+    
+    // Dimensions
+    private var mViewWidth = 0
+    private var mViewHeight = 0
+    private var mCameraWidth = 1920
+    private var mCameraHeight = 1080
+    
+    // Buffers
+    private val vertexBuffer: FloatBuffer
+    private val textureBuffer: FloatBuffer
+    
+    // Full Screen Quad
+    private val vertexCoords = floatArrayOf(
+        -1.0f, -1.0f, 0.0f,
+         1.0f, -1.0f, 0.0f,
+        -1.0f,  1.0f, 0.0f,
+         1.0f,  1.0f, 0.0f
+    )
+    
+    private val textureCoords = floatArrayOf(
+        0.0f, 0.0f,
+        1.0f, 0.0f,
+        0.0f, 1.0f,
+        1.0f, 1.0f
+    )
+
+    init {
+        vertexBuffer = ByteBuffer.allocateDirect(vertexCoords.size * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer()
+        vertexBuffer.put(vertexCoords).position(0)
+        
+        textureBuffer = ByteBuffer.allocateDirect(textureCoords.size * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer()
+        textureBuffer.put(textureCoords).position(0)
+        
+        Matrix.setIdentityM(mMVPMatrix, 0)
+    }
+
+    fun start(displayST: SurfaceTexture, width: Int, height: Int) {
+        if (mIsRunning) {
+            // Update dimensions even if already running
+            mViewWidth = width
+            mViewHeight = height
+            return
+        }
+        mDisplaySurfaceTexture = displayST
+        mViewWidth = width
+        mViewHeight = height
+        mIsRunning = true
+        mRenderThread = Thread(this, "GLRenderThread")
+        mRenderThread?.start()
+    }
+    
+    fun stop() {
+        mIsRunning = false
+        synchronized(mSync) {
+            requestRender = true
+            mSync.notifyAll()
+        }
+        try {
+            mRenderThread?.join()
+        } catch (e: InterruptedException) {
+            e.printStackTrace()
+        }
+        mRenderThread = null
+    }
+    
+    fun setMode(mode: Int) {
+        mMode = mode
+    }
+    
+    fun setParallax(h: Float, v: Float) {
+        mParallaxH = h
+        mParallaxV = v
+    }
+
+    fun setEisActive(active: Boolean) {
+        synchronized(mSync) {
+            mEisActive = active
+            requestRender = true
+        }
+    }
+
+    fun setEisOffset(x: Float, y: Float) {
+        synchronized(mSync) {
+            mEisOffsetX = x
+            mEisOffsetY = y
+            requestRender = true
+        }
+    }
+
+    fun startRecording(file: java.io.File, width: Int, height: Int, format: Int) {
+        synchronized(mSync) {
+            mRecFile = file
+            mRecWidth = width
+            mRecHeight = height
+            mRecFormat = format
+            mRecordingStartRequest = true
+            requestRender = true
+            mSync.notifyAll()
+        }
+    }
+
+    fun stopRecording() {
+        synchronized(mSync) {
+            mRecordingStopRequest = true
+            requestRender = true
+            mSync.notifyAll()
+        }
+    }
+    
+    fun capturePhoto(file: java.io.File, format: Int) {
+        synchronized(mSync) {
+            mCaptureFile = file
+            mCaptureFormat = format
+            mCapturePhotoRequest = true
+            requestRender = true
+            mSync.notifyAll()
+        }
+    }
+
+    override fun run() {
+        initGL()
+        
+        // Notify listener that input surface is ready
+        mCameraSurfaceTexture?.let {
+            mCameraSurface = Surface(it)
+            listener.onSurfaceCreated(mCameraSurface!!)
+        }
+        
+        while (mIsRunning) {
+            synchronized(mSync) {
+                while (mIsRunning && !requestRender) {
+                    try {
+                        mSync.wait()
+                    } catch (e: InterruptedException) {
+                        e.printStackTrace()
+                    }
+                }
+                requestRender = false
+            }
+            
+            if (mIsRunning) {
+            if (mIsRunning) {
+                mCameraSurfaceTexture?.updateTexImage()
+                mCameraSurfaceTexture?.getTransformMatrix(mSTMatrix)
+                
+                // Draw to Display
+                GLES20.glViewport(0, 0, mViewWidth, mViewHeight)
+                drawFrame(mViewWidth, mViewHeight)
+                EGL14.eglSwapBuffers(mEGLDisplay, mEGLSurface)
+                
+                // Handle Recording
+                handleRecording()
+                
+                // Handle Photo Capture
+                handlePhotoCapture()
+            }
+            }
+        }
+        
+        releaseGL()
+    }
+    
+    private fun handleRecording() {
+        if (mRecordingStartRequest) {
+            mRecordingStartRequest = false
+            try {
+                mRecorder = VideoRecorder(mRecWidth, mRecHeight, mRecFile!!, mEGLContext)
+                mRecorder?.start()
+                mIsRecording = true
+                Log.d(TAG, "Recording started: ${mRecWidth}x${mRecHeight}")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start recording", e)
+                mIsRecording = false
+            }
+        }
+        
+        if (mRecordingStopRequest) {
+            mRecordingStopRequest = false
+            mIsRecording = false
+            mRecorder?.drainEncoder(true)
+            mRecorder?.release()
+            mRecorder = null
+            Log.d(TAG, "Recording stopped")
+        }
+        
+        if (mIsRecording && mRecorder != null) {
+            mRecorder?.makeCurrent()
+            GLES20.glViewport(0, 0, mRecWidth, mRecHeight)
+            
+            // Gravar no modo escolhido off-screen
+            val prevMode = mMode
+            if (mRecFormat == SAVE_FORMAT_SBS) {
+                 mMode = 1 
+            } else if (mRecFormat == SAVE_FORMAT_ANAGLYPH) {
+                 mMode = 2
+            }
+            
+            drawFrame(mRecWidth, mRecHeight)
+            
+            mMode = prevMode // Restore mode
+            
+            mCameraSurfaceTexture?.timestamp?.let { 
+                 mRecorder?.setPresentationTime(it) 
+            }
+            mRecorder?.swapBuffers()
+            mRecorder?.drainEncoder(false)
+            
+            // Restore Display Context
+            EGL14.eglMakeCurrent(mEGLDisplay, mEGLSurface, mEGLSurface, mEGLContext)
+        }
+    }
+    
+    private fun handlePhotoCapture() {
+        if (mCapturePhotoRequest && mCaptureFile != null) {
+            mCapturePhotoRequest = false
+            val file = mCaptureFile!!
+            val format = mCaptureFormat
+            mCaptureFile = null
+            
+            try {
+                // Calcular resolução como no vídeo:
+                // Altura fixa = altura da câmera
+                // Largura = altura * aspect ratio
+                val height = mCameraHeight
+                // If Dual mode + fixed Aspect Ratio, we must render at DOUBLE width (32:9 instead of 16:9)
+                // so each eye gets the full requested aspect ratio.
+                val effectiveAspectRatio = if (format == SAVE_FORMAT_DUAL && mAspectRatio > 0) {
+                    mAspectRatio * 2f
+                } else if (mAspectRatio > 0) {
+                    mAspectRatio 
+                } else {
+                    (mCameraWidth.toFloat() / mCameraHeight.toFloat())
+                }
+                
+                var width = (height * effectiveAspectRatio).toInt()
+                
+                // Garantir dimensões pares
+                if (width % 2 != 0) width++
+                
+                // --- FBO Implementation for Off-screen High-Res Rendering ---
+                // Create Framebuffer
+                val framebuffers = IntArray(1)
+                GLES20.glGenFramebuffers(1, framebuffers, 0)
+                val framebufferId = framebuffers[0]
+                
+                // Create Texture for FBO
+                val fboTextures = IntArray(1)
+                GLES20.glGenTextures(1, fboTextures, 0)
+                val fboTextureId = fboTextures[0]
+                
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, fboTextureId)
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+                GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR.toFloat())
+                GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR.toFloat())
+                
+                // Bind Framebuffer and attach texture
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebufferId)
+                GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, fboTextureId, 0)
+                
+                // Check status
+                val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+                if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                    throw RuntimeException("FBO Error: $status")
+                }
+                
+                // FBO resolution and drawing setup
+                GLES20.glViewport(0, 0, width, height)
+                
+                val prevMode = mMode
+                if (format == SAVE_FORMAT_DUAL) {
+                    mMode = 1 // Dual needs SBS to split logic
+                } else if (format == SAVE_FORMAT_SBS) {
+                    mMode = 1
+                } else if (format == SAVE_FORMAT_ANAGLYPH) {
+                    mMode = 2
+                }
+                
+                mIsCaptureMode = true
+                drawFrame(width, height)
+                mIsCaptureMode = false
+                
+                mMode = prevMode // Restore mode
+                
+                // Configurar alinhamento (mantendo a sugestão do usuário)
+                GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
+                
+                // Read Pixels from FBO
+                val buffer = ByteBuffer.allocateDirect(width * height * 4)
+                buffer.order(ByteOrder.nativeOrder())
+                GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
+                
+                // Cleanup FBO
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 4) // Restore default
+                GLES20.glDeleteFramebuffers(1, framebuffers, 0)
+                GLES20.glDeleteTextures(1, fboTextures, 0)
+                
+                // Restore Viewport
+                GLES20.glViewport(0, 0, mViewWidth, mViewHeight)
+                
+                // Salvar em thread separada
+                Thread {
+                    try {
+                        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+                        buffer.rewind()
+                        bitmap.copyPixelsFromBuffer(buffer)
+                        
+                        // Inverter verticalmente (OpenGL tem origem embaixo)
+                        val matrix = android.graphics.Matrix()
+                        matrix.postScale(1f, -1f)
+                        
+                        if (format == SAVE_FORMAT_DUAL) {
+                            // Split SBS (3840x1080) into L and R (1920x1080)
+                            val halfW = width / 2
+                            
+                            // Left Eye
+                            val bmpL = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, halfW, height, matrix, true)
+                            // Right Eye
+                            val bmpR = android.graphics.Bitmap.createBitmap(bitmap, halfW, 0, halfW, height, matrix, true)
+                            
+                            // Prepare filenames (e.g., IMG_..._L.jpg)
+                            val basePath = file.absolutePath.removeSuffix(".jpg")
+                            val fileL = java.io.File("${basePath}_L.jpg")
+                            val fileR = java.io.File("${basePath}_R.jpg")
+                            
+                            java.io.FileOutputStream(fileL).use { out -> bmpL.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out) }
+                            java.io.FileOutputStream(fileR).use { out -> bmpR.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out) }
+                            
+                            // Scan both
+                            android.media.MediaScannerConnection.scanFile(context, arrayOf(fileL.absolutePath, fileR.absolutePath), arrayOf("image/jpeg", "image/jpeg"), null)
+                            Log.d(TAG, "Fotos separadas salvas: ${fileL.name}, ${fileR.name}")
+                            
+                        } else {
+                            // Save normal (SBS or single)
+                            val flipped = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, width, height, matrix, true)
+                            java.io.FileOutputStream(file).use { out ->
+                                flipped.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+                            }
+                            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/jpeg"), null)
+                        }
+                        
+                        Log.d(TAG, "Foto salva: ${file.absolutePath} (${width}x${height})")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Erro ao salvar foto", e)
+                    }
+                }.start()
+                
+            } catch (e: Exception) {
+                Log.e(TAG, "Erro ao capturar pixels", e)
+            }
+        }
+    }
+    
+    override fun onFrameAvailable(surfaceTexture: SurfaceTexture?) {
+        synchronized(mSync) {
+            requestRender = true
+            mSync.notifyAll()
+        }
+    }
+    
+    private fun initGL() {
+        mEGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val version = IntArray(2)
+        EGL14.eglInitialize(mEGLDisplay, version, 0, version, 1)
+        
+        val attribList = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_NONE
+        )
+        
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val numConfigs = IntArray(1)
+        EGL14.eglChooseConfig(mEGLDisplay, attribList, 0, configs, 0, 1, numConfigs, 0)
+        mEGLConfig = configs[0]
+        
+        val ctxAttribs = intArrayOf(
+            EGL14.EGL_CONTEXT_CLIENT_VERSION, 2,
+            EGL14.EGL_NONE
+        )
+        mEGLContext = EGL14.eglCreateContext(mEGLDisplay, mEGLConfig, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
+        
+        // Create EGL Surface from Display SurfaceTexture
+        val surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
+        mEGLSurface = EGL14.eglCreateWindowSurface(mEGLDisplay, mEGLConfig, mDisplaySurfaceTexture, surfaceAttribs, 0)
+        
+        EGL14.eglMakeCurrent(mEGLDisplay, mEGLSurface, mEGLSurface, mEGLContext)
+        
+        // Create OES Texture for Camera
+        val textures = IntArray(1)
+        GLES20.glGenTextures(1, textures, 0)
+        mCameraTextureId = textures[0]
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mCameraTextureId)
+        
+        // MUDANÇA CRÍTICA: GL_LINEAR no lugar de GL_NEAREST para evitar pixelização (aliasing) ao dar zoom
+        GLES20.glTexParameterf(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR.toFloat())
+        GLES20.glTexParameterf(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR.toFloat())
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        
+        mCameraSurfaceTexture = SurfaceTexture(mCameraTextureId)
+        mCameraSurfaceTexture?.setOnFrameAvailableListener(this)
+        
+        initShaders()
+    }
+    
+    // Swap L/R
+    private var mSwapLeftRight = false
+    private var mDigitalZoom = 1.0f
+    private var mSwapHandle = 0
+
+    // ... (rest of class until initShaders)
+
+    private fun initShaders() {
+        val vertexShaderCode = """
+            attribute vec4 vPosition;
+            attribute vec4 vTexCoord;
+            uniform mat4 uMVPMatrix;
+            uniform mat4 uSTMatrix;
+            varying vec2 vTextureCoord;
+            void main() {
+                gl_Position = uMVPMatrix * vPosition;
+                vTextureCoord = (uSTMatrix * vTexCoord).xy;
+            }
+        """
+        
+        val fragmentShaderCode = """
+            #extension GL_OES_EGL_image_external : require
+            // Alta precisão para evitar perdas no cálculo de cor
+            precision highp float;
+            varying vec2 vTextureCoord;
+            uniform samplerExternalOES uTexture;
+            uniform int uMode; // 0=2D/Pass, 1=SBS, 2=Anaglyph
+            uniform float uParallaxH;
+            uniform float uParallaxV;
+            uniform int uSwap; // 0=Normal, 1=Swapped
+            uniform float uVignetteStrength;
+            uniform int uRotate180;
+            uniform int uEisActive;
+            uniform vec2 uEisOffset;
+            
+            void main() {
+                vec2 uv = vTextureCoord;
+                
+                if (uRotate180 == 1) {
+                    uv.x = 1.0 - uv.x;
+                    uv.y = 1.0 - uv.y;
+                }
+                
+                if (uEisActive == 1) {
+                    uv.x += uEisOffset.x;
+                    uv.y += uEisOffset.y;
+                }
+                
+                // Base Gain calculation logic: 
+                // gain = 1.0 + (strength * distance_from_center^2 * factor)
+                
+                // Swap Logic (Horizontal Flip of Texture Source)
+                // If Swapped, we want left half of input to go to right eye, and right half to left eye.
+                // Or simply swap the UVs before sampling?
+                // Better approach: When sampling, we decide which part of the texture to read.
+                
+                // Auto-crop calculations (same as before)
+                float zoomFactor = 1.0;
+                if (uEisActive == 1) {
+                    zoomFactor *= 1.25; // Extra crop to hide EIS translation black borders
+                }
+
+                if (uMode == 1) {
+                    float hFactor = clamp(1.0f - 2.0f * abs(uParallaxH), 0.01f, 1.0f);
+                    float vFactor = clamp(1.0f - 2.0f * abs(uParallaxV), 0.01f, 1.0f);
+                    zoomFactor *= max(1.0f / hFactor, 1.0f / vFactor);
+                } else if (uMode == 2) {
+                    float hFactor = clamp(1.0f - 4.0f * abs(uParallaxH), 0.01f, 1.0f);
+                    float vFactor = clamp(1.0f - 2.0f * abs(uParallaxV), 0.01f, 1.0f);
+                    zoomFactor *= max(1.0f / hFactor, 1.0f / vFactor);
+                }
+                
+                vec2 center = vec2(0.5, 0.5);
+                uv = (uv - center) / zoomFactor + center;
+                
+                if (uMode == 2) {
+                    // Anaglyph
+                    
+                    // Left Eye Source
+                    vec2 uvL_Src;
+                    if (uSwap == 1) {
+                        // Use Right Half of Input
+                        uvL_Src = vec2((uv.x * 0.5) + 0.5, uv.y);
+                    } else {
+                        // Use Left Half of Input
+                        uvL_Src = vec2(uv.x * 0.5, uv.y);
+                    }
+                    
+                    // Right Eye Source
+                    vec2 uvR_Src; 
+                    // Apply Parallax to the View location, not source? 
+                    // Wait, Parallax in Anaglyph shifts the Right Eye Image relative to Left.
+                    // So we modify the texture coordinate lookup for the Right Eye channel.
+                    
+                    // Base UV for Right Eye View is same as Left Eye View (full screen)
+                    // But we sample from the other half of texture.
+                    
+                    float effectiveP_H = (uSwap == 1) ? -uParallaxH : uParallaxH;
+                    float effectiveP_V = (uSwap == 1) ? -uParallaxV : uParallaxV;
+
+                    float rX = uv.x + effectiveP_H; // Shift the look-up
+                    float rY = uv.y + effectiveP_V;
+                    
+                    if (uSwap == 1) {
+                        // Use Left Half of Input
+                        uvR_Src = vec2(rX * 0.5, rY);
+                    } else {
+                        // Use Right Half of Input
+                        uvR_Src = vec2((rX * 0.5) + 0.5, rY);
+                    }
+
+                    vec4 colL = texture2D(uTexture, uvL_Src);
+                    vec4 colR = texture2D(uTexture, uvR_Src);
+                    
+                    // Dubois Anaglyph Matrix (Optimized)
+                    vec3 L_r = vec3(0.437, 0.449, 0.164);
+                    vec3 L_g = vec3(-0.062, -0.062, -0.024);
+                    vec3 L_b = vec3(-0.048, -0.050, -0.017);
+                    
+                    vec3 R_r = vec3(-0.011, -0.032, -0.007);
+                    vec3 R_g = vec3(0.377, 0.761, 0.009);
+                    vec3 R_b = vec3(-0.026, -0.093, 1.234);
+                    
+                    
+                    // Apply Elliptical Vignette per eye source
+                    if (uVignetteStrength > 0.0) {
+                        // For Anaglyph, uv represents the full-screen coordinate which maps to each eye's frame center
+                        float dx = (uv.x - 0.5);
+                        float dy = (uv.y - 0.5);
+                        float d2 = (dx * dx * 2.0) + (dy * dy * 0.5); // Elliptical focus on sides
+                        float d4 = d2 * d2;
+                        float gain = 1.0 + (uVignetteStrength * d4 * 140.0);
+                        colL.rgb *= gain;
+                        colR.rgb *= gain;
+                    }
+
+                    float final_r = dot(colL.rgb, L_r) + dot(colR.rgb, R_r);
+                    float final_g = dot(colL.rgb, L_g) + dot(colR.rgb, R_g);
+                    float final_b = dot(colL.rgb, L_b) + dot(colR.rgb, R_b);
+                    
+                    gl_FragColor = vec4(clamp(final_r, 0.0, 1.0), clamp(final_g, 0.0, 1.0), clamp(final_b, 0.0, 1.0), 1.0);
+                    
+                } else if (uMode == 1) {
+                    // SBS Output
+                    
+                    // Determine which eye this pixel belongs to on SCREEN
+                    bool isRightScreenSide = (uv.x >= 0.5);
+                    
+                    vec2 sampleUV = uv;
+                    
+                    if (!isRightScreenSide) {
+                        // Left Screen Side (uv.x is 0.0 to 0.5)
+                        if (uSwap == 1) {
+                            sampleUV.x += 0.5; // Use Right Half of Input
+                        }
+                    } else {
+                        // Right Screen Side (uv.x is 0.5 to 1.0)
+                        
+                        // Apply parallax shift to lookup
+                        float effectiveP_H = (uSwap == 1) ? -uParallaxH : uParallaxH;
+                        float effectiveP_V = (uSwap == 1) ? -uParallaxV : uParallaxV;
+                         
+                        sampleUV.x += effectiveP_H;
+                        sampleUV.y += effectiveP_V;
+                         
+                        if (uSwap == 1) {
+                            sampleUV.x -= 0.5; // Use Left Half of Input
+                        }
+                    }
+                    
+                    vec4 color = texture2D(uTexture, sampleUV);
+                    
+                    if (uVignetteStrength > 0.0) {
+                        // For SBS output, we calculate vignette based on the viewport of each eye on screen
+                        vec2 vpCoord;
+                        if (isRightScreenSide) {
+                            vpCoord = vec2((uv.x - 0.5) * 2.0, uv.y);
+                        } else {
+                            vpCoord = vec2(uv.x * 2.0, uv.y);
+                        }
+                        float dx = (vpCoord.x - 0.5);
+                        float dy = (vpCoord.y - 0.5);
+                        float d2 = (dx * dx * 2.0) + (dy * dy * 0.5);
+                        float d4 = d2 * d2;
+                        float gain = 1.0 + (uVignetteStrength * d4 * 140.0);
+                        color.rgb *= gain;
+                    }
+                    
+                    gl_FragColor = color;
+                    
+                } else {
+                    // 2D Pass-through or other
+                    vec4 color = texture2D(uTexture, uv);
+                    if (uVignetteStrength > 0.0) {
+                        float dx = (uv.x - 0.5);
+                        float dy = (uv.y - 0.5);
+                        float d2 = (dx * dx * 2.0) + (dy * dy * 0.5);
+                        float d4 = d2 * d2;
+                        float gain = 1.0 + (uVignetteStrength * d4 * 140.0);
+                        color.rgb *= gain;
+                    }
+                    gl_FragColor = color;
+                }
+            }
+        """
+        
+        val vertexShader = loadShader(GLES20.GL_VERTEX_SHADER, vertexShaderCode)
+        val fragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, fragmentShaderCode)
+        
+        mProgramId = GLES20.glCreateProgram()
+        GLES20.glAttachShader(mProgramId, vertexShader)
+        GLES20.glAttachShader(mProgramId, fragmentShader)
+        GLES20.glLinkProgram(mProgramId)
+        
+        mPositionHandle = GLES20.glGetAttribLocation(mProgramId, "vPosition")
+        mTextureCoordHandle = GLES20.glGetAttribLocation(mProgramId, "vTexCoord")
+        mMVPMatrixHandle = GLES20.glGetUniformLocation(mProgramId, "uMVPMatrix")
+        mTextureHandle = GLES20.glGetUniformLocation(mProgramId, "uTexture")
+        mModeHandle = GLES20.glGetUniformLocation(mProgramId, "uMode")
+        mParallaxHHandle = GLES20.glGetUniformLocation(mProgramId, "uParallaxH")
+        mParallaxVHandle = GLES20.glGetUniformLocation(mProgramId, "uParallaxV")
+        mSTMatrixHandle = GLES20.glGetUniformLocation(mProgramId, "uSTMatrix")
+        mSwapHandle = GLES20.glGetUniformLocation(mProgramId, "uSwap")
+        mVignetteStrengthHandle = GLES20.glGetUniformLocation(mProgramId, "uVignetteStrength")
+        mRotate180Handle = GLES20.glGetUniformLocation(mProgramId, "uRotate180")
+        mEisActiveHandle = GLES20.glGetUniformLocation(mProgramId, "uEisActive")
+        mEisOffsetHandle = GLES20.glGetUniformLocation(mProgramId, "uEisOffset")
+    }
+    
+    // ...
+
+    fun setSwapLeftRight(swap: Boolean) {
+        synchronized(mSync) {
+            mSwapLeftRight = swap
+            requestRender = true
+        }
+    }
+    
+    
+    private fun loadShader(type: Int, shaderCode: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, shaderCode)
+        GLES20.glCompileShader(shader)
+        
+        val compiled = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compiled, 0)
+        if (compiled[0] == 0) {
+            val typeStr = if (type == GLES20.GL_VERTEX_SHADER) "VERTEX" else "FRAGMENT"
+            Log.e("CameraRenderer", "Could not compile $typeStr shader: ${GLES20.glGetShaderInfoLog(shader)}")
+            GLES20.glDeleteShader(shader)
+            return 0
+        }
+        return shader
+    }
+    
+    private fun drawFrame(viewportW: Int, viewportH: Int) {
+        GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        
+        GLES20.glUseProgram(mProgramId)
+        
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mCameraTextureId)
+        GLES20.glUniform1i(mTextureHandle, 0)
+        
+        GLES20.glEnableVertexAttribArray(mPositionHandle)
+        GLES20.glVertexAttribPointer(mPositionHandle, 3, GLES20.GL_FLOAT, false, 12, vertexBuffer)
+        
+        GLES20.glEnableVertexAttribArray(mTextureCoordHandle)
+        GLES20.glVertexAttribPointer(mTextureCoordHandle, 2, GLES20.GL_FLOAT, false, 8, textureBuffer)
+        
+        // Apply aspect ratio to MVP matrix
+        val mvpWithAspect = FloatArray(16)
+        
+        // Calculate the effective aspect ratio we want to display
+        val targetRatio = if (mAspectRatio > 0f) {
+            mAspectRatio
+        } else {
+            // AUTO mode: Use native camera aspect ratio
+            val nativeRatio = if (mCameraHeight > 0) mCameraWidth.toFloat() / mCameraHeight else 1.777f
+            if (mMode == 2 && nativeRatio > 2.0f) {
+                // Se estiver em modo Anaglifo e a câmera for ultra-wide (ex: 32:9), 
+                // o resultado combinado deve ser 16:9.
+                nativeRatio / 2.0f 
+            } else {
+                nativeRatio
+            }
+        }
+        
+        // Safety guard: If manually set to Ultra-Wide but in Anaglyph, force 16:9 equivalent behavior
+        // because Anaglyph output is always single-frame aspect (16:9).
+        val effectiveTargetRatio = if (mMode == 2 && targetRatio > 2.0f) {
+             targetRatio / 2.0f
+        } else {
+             targetRatio
+        }
+        
+        // Calculate view aspect ratio
+        val viewRatio = if (viewportH > 0) viewportW.toFloat() / viewportH else 1.0f
+        
+        // To avoid stretching, we need to compare ratios and scale accordingly
+        // We want 'fit center' behavior
+        var scaleX: Float
+        var scaleY: Float
+        
+        if (mIsCaptureMode) {
+            // When capturing to FBO, we request the exact mathematical resolution to fit 
+            // the full source. Setting scale < 1.0 would add black bars inside the image file,
+            // corrupting the L/R split.
+            scaleX = 1.0f
+            scaleY = 1.0f
+        } else {
+            if (effectiveTargetRatio > viewRatio) {
+                // Target is wider than view -> scale Y down (bars on top/bottom)
+                scaleX = 1.0f
+                scaleY = viewRatio / effectiveTargetRatio
+            } else {
+                // Target is taller than view -> scale X down (bars on sides)
+                scaleX = effectiveTargetRatio / viewRatio
+                scaleY = 1.0f
+            }
+        }
+        
+        // Apply Digital Zoom
+        scaleX *= mDigitalZoom
+        scaleY *= mDigitalZoom
+        
+        val scaleMatrix = FloatArray(16)
+        Matrix.setIdentityM(scaleMatrix, 0)
+        Matrix.scaleM(scaleMatrix, 0, scaleX, scaleY, 1.0f)
+        Matrix.multiplyMM(mvpWithAspect, 0, mMVPMatrix, 0, scaleMatrix, 0)
+        
+        GLES20.glUniformMatrix4fv(mMVPMatrixHandle, 1, false, mvpWithAspect, 0)
+        GLES20.glUniformMatrix4fv(mSTMatrixHandle, 1, false, mSTMatrix, 0)
+
+        
+        // Updates
+        GLES20.glUniform1i(mModeHandle, mMode)
+        GLES20.glUniform1f(mParallaxHHandle, mParallaxH)
+        GLES20.glUniform1f(mParallaxVHandle, mParallaxV)
+        GLES20.glUniform1i(mSwapHandle, if (mSwapLeftRight) 1 else 0)
+        GLES20.glUniform1f(mVignetteStrengthHandle, mVignetteStrength)
+        GLES20.glUniform1i(mRotate180Handle, if (mRotate180) 1 else 0)
+        GLES20.glUniform1i(mEisActiveHandle, if (mEisActive) 1 else 0)
+        GLES20.glUniform2f(mEisOffsetHandle, mEisOffsetX, mEisOffsetY)
+        
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        
+        GLES20.glDisableVertexAttribArray(mPositionHandle)
+        GLES20.glDisableVertexAttribArray(mTextureCoordHandle)
+    }
+    
+    fun setAspectRatio(ratio: Float) {
+        synchronized(mSync) {
+            mAspectRatio = ratio
+            requestRender = true
+        }
+    }
+    
+    fun setDigitalZoom(zoom: Float) {
+        synchronized(mSync) {
+            mDigitalZoom = zoom
+            requestRender = true
+        }
+    }
+    
+    fun setRotate180(rotate: Boolean) {
+        synchronized(mSync) {
+            mRotate180 = rotate
+            requestRender = true
+        }
+    }
+    
+    fun isRotate180(): Boolean = mRotate180
+    
+    fun setVignetteStrength(strength: Float) {
+        synchronized(mSync) {
+            mVignetteStrength = strength
+            requestRender = true
+        }
+    }
+
+    fun setCameraSize(width: Int, height: Int) {
+        synchronized(mSync) {
+            mCameraWidth = width
+            mCameraHeight = height
+            requestRender = true
+        }
+    }
+    
+    private fun releaseGL() {
+        if (mEGLDisplay !== EGL14.EGL_NO_DISPLAY) {
+            EGL14.eglMakeCurrent(mEGLDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(mEGLDisplay, mEGLSurface)
+            EGL14.eglDestroyContext(mEGLDisplay, mEGLContext)
+            EGL14.eglTerminate(mEGLDisplay)
+        }
+        mEGLDisplay = EGL14.EGL_NO_DISPLAY
+        mEGLContext = EGL14.EGL_NO_CONTEXT
+        mEGLSurface = EGL14.EGL_NO_SURFACE
+        
+        mCameraSurface?.release()
+        mCameraSurface = null
+        mCameraSurfaceTexture?.release()
+        mCameraSurfaceTexture = null
+    }
+}

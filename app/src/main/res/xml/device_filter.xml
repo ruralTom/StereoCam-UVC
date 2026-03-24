@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Class 239 = Video, Subclass 2 = Video Streaming -->
+    <usb-device class="239" subclass="2" protocol="1" />
+    <!-- Adding generic filter just in case some cameras report differently, but adhering to user request first -->
+</resources>
