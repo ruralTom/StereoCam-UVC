@@ -26,7 +26,7 @@
         android:src="@drawable/ic_add_camera"
         android:scaleType="centerInside"
         android:padding="8dp"
-        android:contentDescription="Selecionar Câmera"
+        android:contentDescription="Select Camera"
         android:background="@drawable/bg_glass_pill"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
@@ -41,7 +41,7 @@
         android:src="@drawable/ic_settings"
         android:scaleType="centerInside"
         android:padding="12dp"
-        android:contentDescription="Configurações Avançadas"
+        android:contentDescription="Advanced Settings"
         android:background="@drawable/bg_glass_pill"
         app:layout_constraintStart_toEndOf="@+id/btnSelectDevice"
         app:layout_constraintTop_toTopOf="parent"
@@ -276,7 +276,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="AJUSTE DE PARALAXE"
+            android:text="PARALLAX ADJUSTMENT"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -329,7 +329,7 @@
             android:padding="6dp"
             android:background="@drawable/bg_glass_red_round"
             android:visibility="visible"
-            android:contentDescription="Resetar Paralaxe" />
+            android:contentDescription="Reset Parallax" />
     </LinearLayout>
 
     <!-- Button to trigger Camera Control Dialog -->
@@ -346,7 +346,7 @@
         app:layout_constraintEnd_toStartOf="@+id/btnCameraControls"
         android:layout_marginBottom="24dp"
         android:layout_marginEnd="16dp"
-        android:contentDescription="Abrir Galeria"/>
+        android:contentDescription="Open Gallery"/>
 
     <ImageButton
         android:id="@+id/btnCameraControls"
@@ -360,7 +360,7 @@
         app:layout_constraintEnd_toEndOf="@+id/sideActionPanel"
         app:layout_constraintStart_toStartOf="@+id/sideActionPanel"
         android:layout_marginBottom="24dp"
-        android:contentDescription="Controles da Câmera"/>
+        android:contentDescription="Camera Controls"/>
 
     <!-- Camera Settings Menu Panel (Non-blocking) -->
     <LinearLayout
@@ -379,7 +379,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="AJUSTES DE CÂMERA"
+            android:text="CAMERA ADJUSTMENTS"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -395,16 +395,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
-                <TextView android:id="@+id/panel_menu_exposure" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Exposição" />
-                <TextView android:id="@+id/panel_menu_brightness" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Brilho" />
-                <TextView android:id="@+id/panel_menu_contrast" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Contraste" />
-                <TextView android:id="@+id/panel_menu_gamma" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Gama" />
-                <TextView android:id="@+id/panel_menu_white_balance" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Balanço de Branco" />
-                <TextView android:id="@+id/panel_menu_saturation" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Saturação" />
-                <TextView android:id="@+id/panel_menu_sharpness" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Nitidez" />
-                <TextView android:id="@+id/panel_menu_backlight_comp" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="WDR (Luz de Fundo)" />
-                <TextView android:id="@+id/panel_menu_vignette" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Compensação de Vinheta" />
-                <TextView android:id="@+id/panel_menu_power_freq" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Freqüência de Energia" />
+                <TextView android:id="@+id/panel_menu_exposure" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Exposure" />
+                <TextView android:id="@+id/panel_menu_brightness" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Brightness" />
+                <TextView android:id="@+id/panel_menu_contrast" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Contrast" />
+                <TextView android:id="@+id/panel_menu_gamma" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Gamma" />
+                <TextView android:id="@+id/panel_menu_white_balance" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="White Balance" />
+                <TextView android:id="@+id/panel_menu_saturation" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Saturation" />
+                <TextView android:id="@+id/panel_menu_sharpness" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Sharpness" />
+                <TextView android:id="@+id/panel_menu_backlight_comp" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="WDR (Backlight)" />
+                <TextView android:id="@+id/panel_menu_vignette" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Vignette Compensation" />
+                <TextView android:id="@+id/panel_menu_power_freq" style="@style/MenuOptionStyle" android:paddingVertical="12dp" android:textSize="14sp" android:text="Power Frequency" />
             </LinearLayout>
         </ScrollView>
 
@@ -414,7 +414,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:background="?attr/selectableItemBackground"
-            android:text="REDEFINIR TUDO"
+            android:text="RESET ALL"
             android:textAlignment="center"
             android:textColor="#AAAAAA"
             android:textSize="12sp"
@@ -477,7 +477,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Automático"
+            android:text="Automatic"
             android:textColor="#AAAAAA"
             android:buttonTint="#FFFFFF"
             android:textSize="12sp"
@@ -490,7 +490,7 @@
             android:orientation="vertical"
             android:layout_marginTop="8dp"
             android:visibility="gone">
-            <RadioButton android:id="@+id/panel_rbDisable" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Desativado" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:textSize="12sp"/>
+            <RadioButton android:id="@+id/panel_rbDisable" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Off" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:textSize="12sp"/>
             <RadioButton android:id="@+id/panel_rb50Hz" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="50Hz" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:textSize="12sp"/>
             <RadioButton android:id="@+id/panel_rb60Hz" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="60Hz" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:textSize="12sp"/>
         </RadioGroup>
@@ -507,7 +507,7 @@
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="VOLTAR"
+                android:text="BACK"
                 android:textSize="12sp"
                 android:textColor="#AAAAAA" />
 

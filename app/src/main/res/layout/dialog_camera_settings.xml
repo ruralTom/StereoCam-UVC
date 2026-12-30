@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Configurações da Câmera"
+        android:text="Camera Settings"
         android:textColor="#FFFFFF"
         android:textSize="18sp"
         android:textStyle="bold"
@@ -33,51 +33,51 @@
             <CheckBox ... id="@+id/cbAutoParam" text="Auto" visibility="gone"/>
             -->
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Brilho (Brightness)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Brightness" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekBrightness" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtBrightness" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Contraste (Contrast)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Contrast" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekContrast" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtContrast" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Matiz (Hue)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hue" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekHue" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtHue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
             <CheckBox android:id="@+id/cbAutoHue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto" android:textColor="#FFFFFF" android:buttonTint="#FF4081"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Saturação (Saturation)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Saturation" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekSaturation" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtSaturation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nitidez (Sharpness)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sharpness" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekSharpness" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtSharpness" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gama (Gamma)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gamma" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekGamma" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtGamma" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Balanço de Branco (White Balance)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="White Balance" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekWhiteBalance" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtWhiteBalance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
             <CheckBox android:id="@+id/cbAutoWhiteBalance" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto" android:textColor="#FFFFFF" android:buttonTint="#FF4081"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Compensação Luz Fundo (Backlight Comp)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Backlight Compensation" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekBacklight" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtBacklight" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ganho (Gain)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gain" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekGain" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtGain" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Exposição Absoluta (Exposure)" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Absolute Exposure" android:textColor="#FFFFFF" android:layout_marginTop="8dp"/>
             <SeekBar android:id="@+id/seekExposure" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="#FFFFFF" android:thumbTint="#FFFFFF"/>
             <TextView android:id="@+id/txtExposure" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50%" android:textColor="#BDBDBD" android:textSize="12sp" android:layout_gravity="end"/>
             <CheckBox android:id="@+id/cbAutoExposure" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto (Aperture Priority)" android:textColor="#FFFFFF" android:buttonTint="#FF4081"/>
 
             <!-- Power Line Frequency -->
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Frequência de Rede (Power Line Frequency)" android:textColor="#FFFFFF" android:layout_marginTop="16dp"/>
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Power Line Frequency" android:textColor="#FFFFFF" android:layout_marginTop="16dp"/>
             <RadioGroup android:id="@+id/rgPowerLine" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_horizontal">
                 <RadioButton android:id="@+id/rbPowerDisabled" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Disable" android:textColor="#BDBDBD" android:buttonTint="#FF4081"/>
                 <RadioButton android:id="@+id/rbPower50" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="50Hz" android:textColor="#BDBDBD" android:buttonTint="#FF4081"/>
@@ -88,7 +88,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="* Essas opções dependem do suporte físico da sua câmera USB conectada."
+                android:text="* These options depend on the physical support of your connected USB camera."
                 android:textColor="#9E9E9E"
                 android:textSize="12sp"
                 android:layout_marginTop="16dp"

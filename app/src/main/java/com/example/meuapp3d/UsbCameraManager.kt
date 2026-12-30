@@ -43,7 +43,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                 // Listener called inside openCamera now, or we can call here if we knew the size.
                 // Better to call in openCamera after size is set.
             } else {
-                 listener.onCameraError("Falha ao abrir controle USB")
+                 listener.onCameraError("Failed to open USB control")
             }
         } catch (e: Exception) {
             // ...
@@ -95,8 +95,8 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
             mUVCCamera = camera
             Log.d(TAG, "Camera opened successfully. Resolutions: ${camera.supportedSize}")
             
-            // Força reset aos parâmetros de fábrica da câmera nativa,
-            // que ativará Auto Exposição, Auto White Balance e Auto Foco.
+            // Force a factory reset of the native camera parameters,
+            // which enables Auto Exposure, Auto White Balance and Auto Focus.
             resetCameraParams()
             
             // Notify listener with actual resolution
@@ -124,7 +124,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                         }
                     } else {
                         Log.d(TAG, "permission denied for device $device")
-                        listener.onCameraError("Permissão USB negada")
+                        listener.onCameraError("USB permission denied")
                     }
                 }
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED == action) {
@@ -207,7 +207,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                     mUVCCamera?.startPreview()
                 } catch (e: Exception) {
                     Log.e(TAG, "Error starting preview in setPreviewSurface", e)
-                    listener.onCameraError("Erro ao iniciar preview: ${e.message}")
+                    listener.onCameraError("Error starting preview: ${e.message}")
                 }
             } else {
                 // Surface destroyed, stop preview to avoid crash/battery drain
@@ -274,7 +274,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
 
     fun setResolution(width: Int, height: Int, fps: Int) {
         if (mCtrlBlock == null) {
-            listener.onCameraError("Câmera não conectada (CtrlBlock null)")
+            listener.onCameraError("Camera not connected (CtrlBlock null)")
             return
         }
 
@@ -312,7 +312,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
 
         } catch (e: Exception) {
             Log.e(TAG, "Failed to change resolution (Hard Reset)", e)
-            listener.onCameraError("Falha ao mudar resolução: ${e.message}")
+            listener.onCameraError("Failed to change resolution: ${e.message}")
             // Attempt to recover default?
         }
     }
@@ -372,27 +372,27 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
 
     fun getCapabilitiesReport(): String {
         val sb = StringBuilder()
-        sb.append("=== Relatório de Capacidades da Câmera ===\n")
+        sb.append("=== Camera Capabilities Report ===\n")
         sb.append("Data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}\n")
         
         if (mUVCCamera == null) {
-            sb.append("Status: Câmera NÃO conectada.\n")
+            sb.append("Status: Camera NOT connected.\n")
             return sb.toString()
         }
         sb.append("Status: Conectada\n\n")
 
-        sb.append("--- Resoluções Suportadas ---\n")
+        sb.append("--- Supported Resolutions ---\n")
         try {
             val sizes = mUVCCamera?.supportedSizeList
             if (sizes.isNullOrEmpty()) {
-                sb.append("Nenhuma reportada (ou erro ao ler).\n")
+                sb.append("None reported (or error reading).\n")
             } else {
                 sizes.forEach { size ->
                     sb.append(" - ${size.width}x${size.height}\n")
                 }
             }
         } catch (e: Exception) {
-            sb.append("Erro ao ler resoluções: ${e.message}\n")
+            sb.append("Error reading resolutions: ${e.message}\n")
         }
         sb.append("\n")
 
@@ -403,24 +403,24 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                 val value = getter()
                 sb.append("$name: Suportado (Valor atual: $value)\n")
             } catch (e: Exception) {
-                sb.append("$name: Não Suportado / Erro (${e.message})\n")
+                sb.append("$name: Not Supported / Error (${e.message})\n")
             }
         }
 
-        // Tentar ler valores atuais para confirmar suporte
-        // Nota: UVCCamera nativo pode não ter getters para MIN/MAX expostos facilmente sem reflection ou métodos específicos.
-        // Vamos tentar ler o valor atual.
+        // Try to read the current values to confirm support
+        // Note: native UVCCamera may not expose MIN/MAX getters easily without reflection or specific methods.
+        // Let's try to read the current value.
         
-        checkControl("Brilho (Brightness)") { mUVCCamera?.brightness }
-        checkControl("Contraste (Contrast)") { mUVCCamera?.contrast }
-        checkControl("Matiz (Hue)") { mUVCCamera?.hue }
-        checkControl("Saturação (Saturation)") { mUVCCamera?.saturation }
-        checkControl("Nitidez (Sharpness)") { mUVCCamera?.sharpness }
-        checkControl("Gama (Gamma)") { mUVCCamera?.gamma }
-        checkControl("Ganho (Gain)") { mUVCCamera?.gain }
+        checkControl("Brightness") { mUVCCamera?.brightness }
+        checkControl("Contrast") { mUVCCamera?.contrast }
+        checkControl("Hue") { mUVCCamera?.hue }
+        checkControl("Saturation") { mUVCCamera?.saturation }
+        checkControl("Sharpness") { mUVCCamera?.sharpness }
+        checkControl("Gamma") { mUVCCamera?.gamma }
+        checkControl("Gain") { mUVCCamera?.gain }
 
         // Expanded checks
-        checkControl("Foco (Focus)") { mUVCCamera?.focus }
+        checkControl("Focus") { mUVCCamera?.focus }
         checkControl("Zoom") { mUVCCamera?.zoom }
         
         // Manual reflection checks for features that might not have direct properties properties in this wrapper version
@@ -429,18 +429,18 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
              for (methodName in methodNames) {
                  try {
                      mUVCCamera?.javaClass?.getMethod(methodName)
-                     sb.append("$name: Provavelmente Suportado (Método $methodName existe)\n")
+                     sb.append("$name: Probably Supported (method $methodName exists)\n")
                      found = true
                      break
                  } catch (e: Exception) {}
              }
              if (!found) {
-                 sb.append("$name: Não detectado na biblioteca\n")
+                 sb.append("$name: Not detected in the library\n")
              }
         }
 
         // --- DEV ONLY: Dump all UVCCamera methods to Screen to find WDR/HDR ---
-        sb.append("\n--- Funções Escondidas no Hardware ---\n")
+        sb.append("\n--- Hidden Hardware Features ---\n")
         val cam = mUVCCamera
         if (cam != null) {
             try {
@@ -457,23 +457,23 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                     }
                 }
                 if (!foundAny) {
-                    sb.append("Nenhuma função WDR/HDR/Dinâmica encontrada na DLL da câmera.\n")
+                    sb.append("No WDR/HDR/Dynamic feature found in the camera DLL.\n")
                 }
             } catch(e:Exception){
-                sb.append("Erro lendo funções: ${e.message}\n")
+                sb.append("Error reading features: ${e.message}\n")
             }
         }
 
-        sb.append("\n--- Modos Automáticos (Detecção por API) ---\n")
-        checkFeature("Auto Foco", listOf("getAutoFocus", "setAutoFocus"))
-        checkFeature("Auto Exposição", listOf("getAutoExposure", "setAutoExposure"))
+        sb.append("\n--- Automatic Modes (API Detection) ---\n")
+        checkFeature("Auto Focus", listOf("getAutoFocus", "setAutoFocus"))
+        checkFeature("Auto Exposure", listOf("getAutoExposure", "setAutoExposure"))
         checkFeature("Auto WhiteBalance", listOf("getAutoWhiteBlance", "setAutoWhiteBlance", "getAutoWhiteBalance", "setAutoWhiteBalance"))
         
         sb.append("\n--- Outros ---\n")
-        checkFeature("Compensação Luz Fundo", listOf("getBacklightComp", "setBacklightComp"))
-        checkFeature("Frequência Powerline (50/60Hz)", listOf("getPowerlineFrequency", "setPowerlineFrequency"))
+        checkFeature("Backlight Compensation", listOf("getBacklightComp", "setBacklightComp"))
+        checkFeature("Powerline Frequency (50/60Hz)", listOf("getPowerlineFrequency", "setPowerlineFrequency"))
 
-        sb.append("\n--- Detalhes Técnicos ---\n")
+        sb.append("\n--- Technical Details ---\n")
         sb.append("Vendor ID: ${mUVCCamera?.device?.vendorId}\n")
         sb.append("Product ID: ${mUVCCamera?.device?.productId}\n")
         sb.append("Device Name: ${mUVCCamera?.device?.deviceName}\n")
@@ -486,7 +486,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
         return "${device.vendorId}_${device.productId}"
     }
 
-    // --- Procedimentos de Processamento de Imagem (Processing Units - PU) ---
+    // --- Image Processing Procedures (Processing Units - PU) ---
 
     private fun updateCameraParams() {
         try {
@@ -593,7 +593,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     
     fun setAutoWhiteBalanceCompo(auto: Boolean) = setBooleanIfAvailable("setAutoWhiteBalanceCompo", auto)
 
-    // --- Controles de Foco e Exposição (Camera Terminal - CTRL) ---
+    // --- Focus and Exposure Controls (Camera Terminal - CTRL) ---
 
     fun setScanningMode(mode: Int) = setPropertyIfAvailable("scanningMode", mode)
     
@@ -627,7 +627,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
              callNativeMethod("nativeSetExposureMode", if (auto) 8 else 1)
              updateCameraParams()
          } catch (e: Exception) {
-             Log.e(TAG, "Erro fatal ativando Auto Exposição nativa", e)
+             Log.e(TAG, "Fatal error enabling native Auto Exposure", e)
          }
     }
     
@@ -673,7 +673,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     fun resetCameraParams() {
         if (mUVCCamera == null) return
         try {
-            // A biblioteca original 2.3.4 não possui resetCameraParams; invocar defaults manuais:
+            // The original 2.3.4 library has no resetCameraParams; call manual defaults:
             mUVCCamera?.javaClass?.getMethod("resetBrightness")?.invoke(mUVCCamera)
             mUVCCamera?.javaClass?.getMethod("resetContrast")?.invoke(mUVCCamera)
             mUVCCamera?.javaClass?.getMethod("resetHue")?.invoke(mUVCCamera)

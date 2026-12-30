@@ -1,6 +1,6 @@
 Add-Type -AssemblyName System.Drawing
 $src = "C:\Users\niclo\Pictures\logousbcamera.png"
-if (-Not (Test-Path $src)) { Write-Error "Imagem nao encontrada"; exit 1 }
+if (-Not (Test-Path $src)) { Write-Error "Image not found"; exit 1 }
 
 # Create a master 1024x1024 icon for Play Store if not exists
 $basePath = "c:\Users\niclo\.gemini\antigravity\scratch\MeuApp3D\app\src\main\res"

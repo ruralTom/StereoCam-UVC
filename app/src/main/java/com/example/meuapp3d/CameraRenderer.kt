@@ -284,7 +284,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
             mRecorder?.makeCurrent()
             GLES20.glViewport(0, 0, mRecWidth, mRecHeight)
             
-            // Gravar no modo escolhido off-screen
+            // Record in the chosen mode off-screen
             val prevMode = mMode
             if (mRecFormat == SAVE_FORMAT_SBS) {
                  mMode = 1 
@@ -315,9 +315,9 @@ class CameraRenderer(private val listener: RendererListener, private val context
             mCaptureFile = null
             
             try {
-                // Calcular resolução como no vídeo:
-                // Altura fixa = altura da câmera
-                // Largura = altura * aspect ratio
+                // Calculate the resolution the same way as for video:
+                // Fixed height = camera height
+                // Width = height * aspect ratio
                 val height = mCameraHeight
                 // If Dual mode + fixed Aspect Ratio, we must render at DOUBLE width (32:9 instead of 16:9)
                 // so each eye gets the full requested aspect ratio.
@@ -331,7 +331,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 
                 var width = (height * effectiveAspectRatio).toInt()
                 
-                // Garantir dimensões pares
+                // Ensure even dimensions
                 if (width % 2 != 0) width++
                 
                 // --- FBO Implementation for Off-screen High-Res Rendering ---
@@ -378,7 +378,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 
                 mMode = prevMode // Restore mode
                 
-                // Configurar alinhamento (mantendo a sugestão do usuário)
+                // Set alignment (keeping the user's suggestion)
                 GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
                 
                 // Read Pixels from FBO
@@ -395,14 +395,14 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 // Restore Viewport
                 GLES20.glViewport(0, 0, mViewWidth, mViewHeight)
                 
-                // Salvar em thread separada
+                // Save on a separate thread
                 Thread {
                     try {
                         val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
                         buffer.rewind()
                         bitmap.copyPixelsFromBuffer(buffer)
                         
-                        // Inverter verticalmente (OpenGL tem origem embaixo)
+                        // Flip vertically (OpenGL's origin is at the bottom)
                         val matrix = android.graphics.Matrix()
                         matrix.postScale(1f, -1f)
                         
@@ -425,7 +425,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
                             
                             // Scan both
                             android.media.MediaScannerConnection.scanFile(context, arrayOf(fileL.absolutePath, fileR.absolutePath), arrayOf("image/jpeg", "image/jpeg"), null)
-                            Log.d(TAG, "Fotos separadas salvas: ${fileL.name}, ${fileR.name}")
+                            Log.d(TAG, "Separate photos saved: ${fileL.name}, ${fileR.name}")
                             
                         } else {
                             // Save normal (SBS or single)
@@ -436,14 +436,14 @@ class CameraRenderer(private val listener: RendererListener, private val context
                             android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf("image/jpeg"), null)
                         }
                         
-                        Log.d(TAG, "Foto salva: ${file.absolutePath} (${width}x${height})")
+                        Log.d(TAG, "Photo saved: ${file.absolutePath} (${width}x${height})")
                     } catch (e: Exception) {
-                        Log.e(TAG, "Erro ao salvar foto", e)
+                        Log.e(TAG, "Error saving photo", e)
                     }
                 }.start()
                 
             } catch (e: Exception) {
-                Log.e(TAG, "Erro ao capturar pixels", e)
+                Log.e(TAG, "Error capturing pixels", e)
             }
         }
     }
@@ -491,7 +491,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         mCameraTextureId = textures[0]
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mCameraTextureId)
         
-        // MUDANÇA CRÍTICA: GL_LINEAR no lugar de GL_NEAREST para evitar pixelização (aliasing) ao dar zoom
+        // CRITICAL CHANGE: GL_LINEAR instead of GL_NEAREST to avoid pixelation (aliasing) when zooming
         GLES20.glTexParameterf(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR.toFloat())
         GLES20.glTexParameterf(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR.toFloat())
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
@@ -525,7 +525,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         
         val fragmentShaderCode = """
             #extension GL_OES_EGL_image_external : require
-            // Alta precisão para evitar perdas no cálculo de cor
+            // High precision to avoid losses in the color calculation
             precision highp float;
             varying vec2 vTextureCoord;
             uniform samplerExternalOES uTexture;
@@ -784,8 +784,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
             // AUTO mode: Use native camera aspect ratio
             val nativeRatio = if (mCameraHeight > 0) mCameraWidth.toFloat() / mCameraHeight else 1.777f
             if (mMode == 2 && nativeRatio > 2.0f) {
-                // Se estiver em modo Anaglifo e a câmera for ultra-wide (ex: 32:9), 
-                // o resultado combinado deve ser 16:9.
+                // If in Anaglyph mode and the camera is ultra-wide (e.g. 32:9), 
+                // the combined output must be 16:9.
                 nativeRatio / 2.0f 
             } else {
                 nativeRatio

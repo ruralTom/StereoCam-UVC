@@ -1,20 +1,31 @@
 # StereoCam UVC (Stereoscopic Camera App)
 
-Um aplicativo Android de código aberto projetado para gerenciar e visualizar câmeras UVC no modo regular e estéreo (3D Lado-a-Lado e Anaglifo), permitindo criar e salvar imagens e vídeos 3D nativamente a partir de câmeras externas via USB OTG.
+> English translation of [`@niclouapps`](https://github.com/NicLouApps)'s StereoCam UVC.
+> Original project: https://github.com/NicLouApps/StereoCam-UVC — all credit for the
+> app belongs to the original author. This fork only translates the Portuguese text
+> (README, UI strings, layout labels, code comments) into English.
 
-## Funcionalidades
-- **Compatibilidade USB OTG:** Leia imagens de câmeras USB UVC externas nativamente.
-- **Visualização SBS (Side-by-Side):** Permite renderização estereoscópica cruzada ou paralela na tela.
-- **Visualização Anaglifo (Red/Cyan):** Renderização anaglifo clássica configurável com óculos 3D.
-- **Inversão L/R (Swap):** Permite corrigir os lados da câmera esquerda/direita para óculos e telas.
-- **Estabilização de Imagem Eletrônica (EIS):** Remove tremidos através de sensores giroscópicos.
-- **Gravação Independente:** Capture fotos e grave vídeos nos formatos suportados.
-- **Controles Ampliados:** Gerencie Exposição Automática, Balanço de Branco, Contraste, Saturação e Paralaxe entre os dois ângulos óticos.
+An open-source Android app built to manage and view UVC cameras in regular and
+stereo mode (3D Side-by-Side and Anaglyph), letting you create and save 3D photos
+and videos natively from external cameras over USB OTG.
 
-## Como Contribuir
-Sinta-se à vontade para fazer forks desse projeto, editar como quiser, submeter "Pull Requests" com melhorias de performance, e sugerir novas funcionalidades!
+## Features
+- **USB OTG compatibility:** read images from external UVC USB cameras natively.
+- **SBS (Side-by-Side) view:** supports cross-eyed or parallel stereoscopic rendering on screen.
+- **Anaglyph view (Red/Cyan):** classic anaglyph rendering, configurable for use with 3D glasses.
+- **L/R Swap:** lets you correct the left/right camera sides for glasses and displays.
+- **Electronic Image Stabilization (EIS):** removes shake using gyroscope sensors.
+- **Independent recording:** capture photos and record video in the supported formats.
+- **Extended controls:** manage Auto Exposure, White Balance, Contrast, Saturation and
+  Parallax between the two optical paths.
 
-**Aviso Importante de Créditos:** Ao publicar ou distribuir versões modificadas deste aplicativo (seja adicionando novas funções ou editando o código), **você deve mencionar e dar os devidos créditos ao autor original `@niclouapps`** junto ao seu nome ou equipe.
+## Contributing
+Feel free to fork this project, edit it however you like, submit pull requests with
+performance improvements, and suggest new features!
 
-## Licença
-Distribuído sob a Licença MIT com Cláusula de Atribuição. Veja `LICENSE` para mais informações.
+**Important Credit Notice:** When publishing or distributing modified versions of this
+app (whether by adding features or editing the code), **you must mention and give proper
+credit to the original author `@niclouapps`** alongside your own name or team.
+
+## License
+Distributed under the MIT License with an Attribution Clause. See `LICENSE` for details.

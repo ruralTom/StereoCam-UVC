@@ -86,7 +86,7 @@ class VideoRecorder(
         format.setInteger(MediaFormat.KEY_FRAME_RATE, 30)
         format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         
-        // Tentar usar High Profile para melhor qualidade
+        // Try High Profile for better quality
         try {
             format.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
             format.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel4)
@@ -234,9 +234,9 @@ class VideoRecorder(
     }
 
     private fun calculateBitRate(w: Int, h: Int): Int {
-        // Para 1920x1080 -> ~25 Mbps
-        // Para ~3840x1080 -> ~50 Mbps
-        return (w * h * 30 * 0.40).toInt() // Fator aumentado de 0.15 para 0.40
+        // For 1920x1080 -> ~25 Mbps
+        // For ~3840x1080 -> ~50 Mbps
+        return (w * h * 30 * 0.40).toInt() // Factor raised from 0.15 to 0.40
     }
 
     private fun prepareEGL() {

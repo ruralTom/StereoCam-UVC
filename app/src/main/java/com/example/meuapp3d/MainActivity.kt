@@ -145,7 +145,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     private var isSwapped = false
     private var isRecording = false
     private var mCurrentVideoFile: File? = null
-    private var isAutoExposure = true // Auto por padrão
+    private var isAutoExposure = true // Auto by default
     private var recordingStartTime = 0L
     private var recordingTimer: android.os.Handler? = null
     private var recordingTimerRunnable: Runnable? = null
@@ -186,29 +186,29 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         val savedVignette = prefs.getFloat("vignette_strength", 0.0f)
         mCameraRenderer.setVignetteStrength(savedVignette)
         
-        gyroDelayFrames = prefs.getInt("gyro_delay_frames", 15) // Padrão de 15 frames de delay
+        gyroDelayFrames = prefs.getInt("gyro_delay_frames", 15) // Default is 15 frames of delay
         
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable -> 
              Log.e(TAG, "CRASH: ${throwable.message}", throwable)
              runOnUiThread {
                 try {
                     val stackTrace = java.io.StringWriter().also { throwable.printStackTrace(java.io.PrintWriter(it)) }.toString()
-                    val message = "Erro: ${throwable.message}\n\n$stackTrace"
+                    val message = "Error: ${throwable.message}\n\n$stackTrace"
                     
                     android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                        .setTitle("Ops! Ocorreu um erro")
+                        .setTitle("Oops! An error occurred")
                         .setMessage(message.take(3000))
-                        .setPositiveButton("Copiar Erro") { _, _ ->
+                        .setPositiveButton("Copy Error") { _, _ ->
                             val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             val clip = android.content.ClipData.newPlainText("Crash Logs", message)
                             clipboard.setPrimaryClip(clip)
-                            showCustomToast("Erro copiado")
+                            showCustomToast("Error copied")
                             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                                 android.os.Process.killProcess(android.os.Process.myPid())
                                 System.exit(10)
                             }, 1000)
                         }
-                        .setNegativeButton("Fechar App") { _, _ ->
+                        .setNegativeButton("Close App") { _, _ ->
                             android.os.Process.killProcess(android.os.Process.myPid())
                             System.exit(10)
                         }
@@ -255,21 +255,21 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             
             val scrollView = android.widget.ScrollView(this)
             val textView = android.widget.TextView(this).apply {
-                text = "Erro: ${e.message}\n\n$stackTrace"
+                text = "Error: ${e.message}\n\n$stackTrace"
                 setPadding(50, 50, 50, 50)
                 setTextIsSelectable(true)
             }
             scrollView.addView(textView)
 
             android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                .setTitle("Erro Fatal ao Iniciar")
+                .setTitle("Fatal Error on Startup")
                 .setView(scrollView)
-                .setPositiveButton("Copiar") { _, _ ->
+                .setPositiveButton("Copy") { _, _ ->
                         val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         val clip = android.content.ClipData.newPlainText("Crash Logs", stackTrace)
                         clipboard.setPrimaryClip(clip)
                 }
-                .setNegativeButton("Fechar") { _, _ -> finish() }
+                .setNegativeButton("Close") { _, _ -> finish() }
                 .setCancelable(false)
                 .show()
         }
@@ -313,17 +313,17 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         btnSelectDevice.setOnClickListener {
             val devices = mCameraManager.getUsbDeviceList()
             if (devices.isEmpty()) {
-                showCustomToast("Nenhum dispositivo USB encontrado")
+                showCustomToast("No USB device found")
                 return@setOnClickListener
             }
             
             val deviceNames = devices.map { "${it.deviceName} (${it.vendorId}:${it.productId})" }.toTypedArray()
             android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                .setTitle("Selecione a Câmera")
+                .setTitle("Select Camera")
                 .setItems(deviceNames) { _, which ->
                     val device = devices[which]
                     mCameraManager.connectDevice(device)
-                    showCustomToast("Conectando a ${device.deviceName}...")
+                    showCustomToast("Connecting to ${device.deviceName}...")
                 }
                 .show()
         }
@@ -332,32 +332,32 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         findViewById<android.widget.ImageButton>(R.id.btnAdvancedSettings).setOnClickListener {
             val photoFormatStr = when(photoSaveFormat) {
                 CameraRenderer.SAVE_FORMAT_SBS -> "SBS"
-                CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglifo"
+                CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
                 CameraRenderer.SAVE_FORMAT_DUAL -> "DUAL L/R"
-                else -> if (isAnaglyph3D) "Anaglifo" else "SBS"
+                else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
             }
             val videoFormatStr = when(videoSaveFormat) {
                 CameraRenderer.SAVE_FORMAT_SBS -> "SBS"
-                CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglifo"
-                else -> if (isAnaglyph3D) "Anaglifo" else "SBS"
+                CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
+                else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
             }
             
             val options = arrayOf(
-                "Mudar Resolução (${currentWidth}x${currentHeight})",
-                "Mudar FPS ($currentFps)",
-                "Formato de Foto 3D ($photoFormatStr)",
-                "Formato de Vídeo 3D ($videoFormatStr)",
-                "Formato de Stream",
-                "Assistente de Foco (Zoom 3x por 20s)",
-                "Estabilização Digital EIS " + (if (isEisActive) "[LIGADO]" else "[DESLIGADO]"),
-                "Sincronia do EIS ($gyroDelayFrames frames)",
-                "Duração da Bateria " + (if(isShowBattery) "[LIGADO]" else "[DESLIGADO]"),
-                "Girar Câmera 180°",
-                "Resetar Memória da Câmera"
+                "Change Resolution (${currentWidth}x${currentHeight})",
+                "Change FPS ($currentFps)",
+                "3D Photo Format ($photoFormatStr)",
+                "3D Video Format ($videoFormatStr)",
+                "Stream Format",
+                "Focus Assistant (3x zoom for 20s)",
+                "Digital EIS Stabilization " + (if (isEisActive) "[ON]" else "[OFF]"),
+                "EIS Sync ($gyroDelayFrames frames)",
+                "Battery Life " + (if(isShowBattery) "[ON]" else "[OFF]"),
+                "Rotate Camera 180°",
+                "Reset Camera Memory"
             )
 
             android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                .setTitle("Configurações Avançadas")
+                .setTitle("Advanced Settings")
                 .setItems(options) { _, which ->
                     when (which) {
                         0 -> showResolutionDialog()
@@ -366,13 +366,13 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                         3 -> showVideoFormatDialog()
                         4 -> showStreamFormatDialog()
                         5 -> {
-                            // Assistente de Foco
+                            // Focus Assistant
                             mCameraRenderer.setDigitalZoom(3.0f)
-                            showCustomToast("Zoom de Foco (3x) Ativado. Reseta em 20s.")
+                            showCustomToast("Focus Zoom (3x) enabled. Resets in 20s.")
                             
                             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                                 mCameraRenderer.setDigitalZoom(1.0f)
-                                showCustomToast("Foco: Zoom Resetado")
+                                showCustomToast("Focus: Zoom Reset")
                             }, 20000)
                         }
                         6 -> {
@@ -383,7 +383,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                             currentGyroY = 0f
                             gyroTimestamp = 0L
                             
-                            showCustomToast(if (isEisActive) "EIS: Estabilização Ativada" else "EIS: Desativado")
+                            showCustomToast(if (isEisActive) "EIS: Stabilization On" else "EIS: Off")
                         }
                         7 -> {
                             showGyroDelayDialog()
@@ -394,13 +394,13 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                             getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
                                 .putBoolean("show_battery", isShowBattery)
                                 .apply()
-                            showCustomToast(if (isShowBattery) "Bateria: Visível" else "Bateria: Oculta")
+                            showCustomToast(if (isShowBattery) "Battery: Visible" else "Battery: Hidden")
                         }
                         9 -> {
                             val isRotated = mCameraRenderer.isRotate180()
                             mCameraRenderer.setRotate180(!isRotated)
                             saveCameraSetting("rotate180", !isRotated)
-                            showCustomToast(if (!isRotated) "Câmera Girada em 180°" else "Câmera Normal")
+                            showCustomToast(if (!isRotated) "Camera Rotated 180°" else "Camera Normal")
                         }
                         10 -> {
                             resetCameraSettingsMem()
@@ -421,7 +421,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 isAnaglyph3D = isAnaglyph
                 is3DActive = true
                 
-                // Define formatos padrões com base no modo
+                // Set the default formats based on the mode
                 if (isAnaglyph3D) {
                     photoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
                     videoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
@@ -471,9 +471,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             }
 
             if (!is3DActive) {
-                val modes = arrayOf("SBS (Lado a Lado)", "Anaglifo (Red/Cyan)")
+                val modes = arrayOf("SBS (Side by Side)", "Anaglyph (Red/Cyan)")
                 android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                    .setTitle("Escolha o Modo 3D")
+                    .setTitle("Choose 3D Mode")
                     .setItems(modes) { _, which ->
                         apply3DMode(which == 1)
                     }
@@ -485,9 +485,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             } else {
                 btn3D.isChecked = true
                 
-                val options = arrayOf("Sair", "SBS (Lado a Lado)", "Anaglifo (Red/Cyan)")
+                val options = arrayOf("Exit", "SBS (Side by Side)", "Anaglyph (Red/Cyan)")
                 android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                    .setTitle("Opções 3D")
+                    .setTitle("3D Options")
                     .setItems(options) { _, which ->
                         when (which) {
                             0 -> {
@@ -561,7 +561,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             findViewById<android.widget.SeekBar>(R.id.seekBarParallaxH).progress = 50
             findViewById<android.widget.SeekBar>(R.id.seekBarParallaxV).progress = 50
             
-            // showCustomToast("Parallax Resetado")
+            // showCustomToast("Parallax Reset")
         }
 
 
@@ -656,21 +656,21 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         isUiHidden = !isUiHidden
 
         if (isUiHidden) {
-            // Esconder botões principais
+            // Hide main buttons
             uiElements.forEach { it.visibility = android.view.View.GONE }
-            // Forçar os painéis extras a fecharem
+            // Force the extra panels closed
             panelsToHide.forEach { it.visibility = android.view.View.GONE }
-            showCustomToast("Interface oculta. Toque duas vezes para restaurar.")
+            showCustomToast("Interface hidden. Double-tap to restore.")
         } else {
-            // Mostrar botões principais
+            // Show main buttons
             uiElements.forEach { it.visibility = android.view.View.VISIBLE }
             
-            // Re-aplicar a lógica de visibilidade condicional baseada no modo 3D
+            // Re-apply the conditional visibility logic based on 3D mode
             if (!is3DActive) {
-                findViewById<android.view.View>(R.id.btn3DAdjust).visibility = android.view.View.GONE // Esconder botão de ajuste se não estiver em 3D
+                findViewById<android.view.View>(R.id.btn3DAdjust).visibility = android.view.View.GONE // Hide the adjustment button when not in 3D
                 findViewById<android.view.View>(R.id.btnResetParallax).visibility = android.view.View.GONE
                 findViewById<android.view.View>(R.id.btnSwapLeftRight).visibility = android.view.View.GONE
-                findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE // Barrinha de paralaxe não deve aparecer em 2D
+                findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE // Parallax fine slider shouldn't appear in 2D
             } else {
                 findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.VISIBLE
             }
@@ -689,10 +689,10 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     )
     
     private fun cycleAspectRatio() {
-        // Encontrar o próximo índice válido
+        // Find the next valid index
         var nextIndex = (currentAspectRatioIndex + 1) % aspectRatios.size
         
-        // Se estiver em modo Anaglifo, pular a opção 32:9 (que seria esticada)
+        // In Anaglyph mode, skip the 32:9 option (it would be stretched)
         if (isAnaglyph3D) {
              while (aspectRatios[nextIndex].second == "32:9") {
                  nextIndex = (nextIndex + 1) % aspectRatios.size
@@ -707,7 +707,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         // We will stick to camera-specific things for now.
         findViewById<Button>(R.id.btnAspectRatio).text = label
         
-        // showCustomToast("Proporção: $label")
+        // showCustomToast("Ratio: $label")
     }
     
 
@@ -715,25 +715,25 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         btnPhoto.setOnClickListener {
             if (allPermissionsGranted()) {
                 if (!::mCameraManager.isInitialized || !mCameraManager.isCameraConnected()) {
-                    showCustomToast("Conecte uma câmera primeiro")
+                    showCustomToast("Connect a camera first")
                     return@setOnClickListener
                 }
                 
                 val file = getOutputMediaFile(MEDIA_TYPE_IMAGE)
                 if (file != null) {
                     try {
-                        // Flash branco e círculo de processamento
+                        // White flash and processing circle
                         showFlashEffect()
                         showPhotoProcessingEffect()
                         
                         mCameraRenderer.capturePhoto(file, photoSaveFormat)
-                        // showCustomToast("Capturando foto...")
+                        // showCustomToast("Capturing photo...")
                     } catch (e: Exception) {
-                        showCustomToast("Erro ao capturar: ${e.message}")
+                        showCustomToast("Error capturing: ${e.message}")
                         e.printStackTrace()
                     }
                 } else {
-                    showCustomToast("Erro: Não foi possível criar arquivo")
+                    showCustomToast("Error: Could not create file")
                 }
             } else {
                 ActivityCompat.requestPermissions(this, REQUIRED_PERMISSIONS, PERMISSION_REQUEST_CODE)
@@ -750,14 +750,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     stopRecordingTimer()
                     
                     mCurrentVideoFile?.let { file ->
-                        // showCustomToast("Salvo: ${file.absolutePath}")
+                        // showCustomToast("Saved: ${file.absolutePath}")
                         MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("video/mp4"), null)
                     }
                     mCurrentVideoFile = null
                 } else {
                     // START
                     if (!::mCameraManager.isInitialized || !mCameraManager.isCameraConnected()) {
-                         showCustomToast("Conecte uma câmera primeiro")
+                         showCustomToast("Connect a camera first")
                          return@setOnClickListener
                     }
                     
@@ -776,15 +776,15 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                             btnRecord.setImageResource(R.drawable.ic_stop) // Change to red stop square
                             startRecordingTimer()
                         } catch (e: Exception) {
-                            showCustomToast("Erro ao iniciar: ${e.message}")
+                            showCustomToast("Error starting: ${e.message}")
                             e.printStackTrace()
                         }
                     } else {
-                        showCustomToast("Erro: Não foi possível criar arquivo. Verifique permissões.")
+                        showCustomToast("Error: Could not create file. Check permissions.")
                     }
                 }
             } else {
-                showCustomToast("Permissões necessárias! Verifique configurações.")
+                showCustomToast("Permissions required! Check settings.")
                 ActivityCompat.requestPermissions(this, REQUIRED_PERMISSIONS, PERMISSION_REQUEST_CODE)
             }
         }
@@ -924,7 +924,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
              mCameraManager.setBacklightComp(prefs.getInt("${cameraId}_backlight", 0))
         }
         
-        showCustomToast("Configurações da câmera carregadas.")
+        showCustomToast("Camera settings loaded.")
     }
     
     private fun resetCameraSettingsMem() {
@@ -956,7 +956,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         photoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
         videoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
         
-        showCustomToast("Memória resetada para os padrões.")
+        showCustomToast("Memory reset to defaults.")
     }
 
     override fun onResume() {
@@ -990,7 +990,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     private fun showResolutionDialog() {
         val sizes = mCameraManager.getSupportedResolutions().sortedWith(compareByDescending<com.serenegiant.usb.Size> { it.width }.thenByDescending { it.height })
         if (sizes.isEmpty()) {
-            showCustomToast("Nenhuma resolução disponível")
+            showCustomToast("No resolution available")
             return
         }
         val sizeStrings = sizes.map {
@@ -999,14 +999,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             "${it.width}x${it.height} $formatStr"
         }.toTypedArray()
         android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-            .setTitle("Escolha a Resolução")
+            .setTitle("Choose Resolution")
             .setItems(sizeStrings) { _, w ->
                 val size = sizes[w]
                 currentWidth = size.width
                 currentHeight = size.height
                 mCameraManager.setResolution(currentWidth, currentHeight, currentFps)
                 mCameraRenderer.setCameraSize(currentWidth, currentHeight)
-                // showCustomToast("Resolução: ${currentWidth}x${currentHeight}")
+                // showCustomToast("Resolution: ${currentWidth}x${currentHeight}")
             }
             .show()
     }
@@ -1014,28 +1014,28 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     private fun showFpsDialog() {
         val fpsOptions = arrayOf("15", "30", "60", "120")
         android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-            .setTitle("Escolha o FPS")
+            .setTitle("Choose FPS")
             .setItems(fpsOptions) { _, w ->
                 currentFps = fpsOptions[w].toInt()
                 mCameraManager.setResolution(currentWidth, currentHeight, currentFps)
-                // showCustomToast("FPS definido para $currentFps")
+                // showCustomToast("FPS set to $currentFps")
             }
             .show()
     }
 
     private fun showPhotoFormatDialog() {
         if (!is3DActive) {
-            showCustomToast("Opção de foto 3D disponível apenas no modo 3D")
+            showCustomToast("3D photo option is only available in 3D mode")
             return
         }
         val options = if (isAnaglyph3D) {
-            arrayOf("Anaglifo (Padrão)", "SBS Lado-a-Lado (off-screen)", "DUAL L/R (2 arquivos)")
+            arrayOf("Anaglyph (Default)", "SBS Side-by-Side (off-screen)", "DUAL L/R (2 files)")
         } else {
-            arrayOf("SBS Lado-a-Lado (Padrão)", "DUAL L/R (2 arquivos)")
+            arrayOf("SBS Side-by-Side (Default)", "DUAL L/R (2 files)")
         }
         
         android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-            .setTitle("Formato de Foto 3D")
+            .setTitle("3D Photo Format")
             .setItems(options) { _, which ->
                 photoSaveFormat = if (isAnaglyph3D) {
                     when(which) {
@@ -1052,24 +1052,24 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     }
                 }
                 saveCameraSetting("photo_format", photoSaveFormat)
-                showCustomToast("Formato de Foto atualizado")
+                showCustomToast("Photo Format updated")
             }
             .show()
     }
 
     private fun showVideoFormatDialog() {
         if (!is3DActive) {
-            showCustomToast("Opção de vídeo 3D disponível apenas no modo 3D")
+            showCustomToast("3D video option is only available in 3D mode")
             return
         }
         val options = if (isAnaglyph3D) {
-            arrayOf("Anaglifo (Padrão)", "SBS Lado-a-Lado (off-screen)")
+            arrayOf("Anaglyph (Default)", "SBS Side-by-Side (off-screen)")
         } else {
-            arrayOf("SBS Lado-a-Lado (Padrão)")
+            arrayOf("SBS Side-by-Side (Default)")
         }
         
         android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-            .setTitle("Formato de Vídeo 3D")
+            .setTitle("3D Video Format")
             .setItems(options) { _, which ->
                 videoSaveFormat = if (isAnaglyph3D) {
                     when(which) {
@@ -1081,7 +1081,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     CameraRenderer.SAVE_FORMAT_SBS 
                 }
                 saveCameraSetting("video_format", videoSaveFormat)
-                showCustomToast("Formato de Vídeo atualizado")
+                showCustomToast("Video Format updated")
             }
             .show()
     }
@@ -1089,29 +1089,29 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     private fun showStreamFormatDialog() {
         val formats = arrayOf("MJPEG", "YUV")
         android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-            .setTitle("Formato de Stream")
+            .setTitle("Stream Format")
             .setItems(formats) { _, w ->
                 val format = if (w == 0) UVCCamera.FRAME_FORMAT_MJPEG else UVCCamera.FRAME_FORMAT_YUYV
                 if (::mCameraManager.isInitialized) {
                      mCameraManager.setPreviewFormat(format, currentWidth, currentHeight, currentFps)
-                     // showCustomToast("Stream alterado para ${formats[w]}")
+                     // showCustomToast("Stream changed to ${formats[w]}")
                 }
             }
             .show()
     }
     
     private fun showPowerlineFrequencyDialog() {
-        val options = arrayOf("Desligado", "50Hz", "60Hz")
+        val options = arrayOf("Off", "50Hz", "60Hz")
         android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-            .setTitle("Frequência de Rede (Anti-Banding)")
+            .setTitle("Power Line Frequency (Anti-Banding)")
             .setItems(options) { _, which ->
                 if (::mCameraManager.isInitialized) {
                     val actual = mCameraManager.setPowerlineFrequency(which)
                     val status = when(actual) {
-                        -1 -> "Câmera Desligada"
-                        -2 -> "Não suportado (Leitura)"
-                        -3 -> "Erro"
-                        else -> "Definido: ${options.getOrElse(actual) { "Valor $actual" }}"
+                        -1 -> "Camera Off"
+                        -2 -> "Not supported (read)"
+                        -3 -> "Error"
+                        else -> "Set: ${options.getOrElse(actual) { "Value $actual" }}"
                     }
                     showCustomToast(status)
                 }
@@ -1155,16 +1155,16 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         findViewById<android.view.View>(R.id.btnOpenGallery).visibility = android.view.View.GONE
 
         val itemMap = mapOf(
-            R.id.panel_menu_exposure to "Exposição",
-            R.id.panel_menu_brightness to "Brilho",
-            R.id.panel_menu_contrast to "Contraste",
-            R.id.panel_menu_gamma to "Gama",
-            R.id.panel_menu_white_balance to "Balanço de Branco",
-            R.id.panel_menu_saturation to "Saturação",
-            R.id.panel_menu_sharpness to "Nitidez",
-            R.id.panel_menu_backlight_comp to "WDR (Luz de Fundo)",
-            R.id.panel_menu_vignette to "Compensação de Vinheta",
-            R.id.panel_menu_power_freq to "Freqüência de Energia"
+            R.id.panel_menu_exposure to "Exposure",
+            R.id.panel_menu_brightness to "Brightness",
+            R.id.panel_menu_contrast to "Contrast",
+            R.id.panel_menu_gamma to "Gamma",
+            R.id.panel_menu_white_balance to "White Balance",
+            R.id.panel_menu_saturation to "Saturation",
+            R.id.panel_menu_sharpness to "Sharpness",
+            R.id.panel_menu_backlight_comp to "WDR (Backlight)",
+            R.id.panel_menu_vignette to "Vignette Compensation",
+            R.id.panel_menu_power_freq to "Power Frequency"
         )
 
         itemMap.forEach { (viewId, title) ->
@@ -1175,8 +1175,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
         findViewById<android.view.View>(R.id.panel_btnResetAll).setOnClickListener {
             mCameraManager.resetCameraParams()
-            showCustomToast("Todos os parâmetros resetados")
-            layoutMenu.visibility = android.view.View.GONE // Opcional: fechar ao resetar
+            showCustomToast("All parameters reset")
+            layoutMenu.visibility = android.view.View.GONE // Optional: close on reset
         }
     }
 
@@ -1208,7 +1208,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
         // Helper to bind logic based on parameter
         when (parameterName) {
-            "Brilho" -> {
+            "Brightness" -> {
                 val initial = mCameraManager.getBrightness()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1217,7 +1217,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("brightness", it)
                 })
             }
-            "Contraste" -> {
+            "Contrast" -> {
                 val initial = mCameraManager.getContrast()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1226,7 +1226,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("contrast", it)
                 })
             }
-            "Matiz (Hue)" -> {
+            "Hue" -> {
                 val initial = mCameraManager.getHue()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1235,7 +1235,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("hue", it)
                 })
             }
-            "WDR (Luz de Fundo)" -> {
+            "WDR (Backlight)" -> {
                 val initial = mCameraManager.getBacklightComp()
                 seekBar.max = 1
                 seekBar.progress = initial
@@ -1246,7 +1246,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("backlight", it)
                 })
             }
-            "Saturação" -> {
+            "Saturation" -> {
                 val initial = mCameraManager.getSaturation()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1255,7 +1255,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("saturation", it)
                 })
             }
-            "Nitidez" -> {
+            "Sharpness" -> {
                 val initial = mCameraManager.getSharpness()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1264,7 +1264,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("sharpness", it)
                 })
             }
-            "Gama" -> {
+            "Gamma" -> {
                 val initial = mCameraManager.getGamma()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1273,7 +1273,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("gamma", it)
                 })
             }
-            "Balanço de Branco" -> {
+            "White Balance" -> {
                 val initial = mCameraManager.getWhiteBalanceTemp()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1282,7 +1282,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("wb", it)
                 })
             }
-            "Comp. Luz de Fundo" -> {
+            "Backlight Comp" -> {
                 val initial = mCameraManager.getBacklightComp()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1291,7 +1291,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("backlight", it)
                 })
             }
-            "Ganho" -> {
+            "Gain" -> {
                 val initial = mCameraManager.getGain()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1300,7 +1300,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("gain", it)
                 })
             }
-            "Exposição" -> {
+            "Exposure" -> {
                 val initial = mCameraManager.getExposureAbsolute()
                 seekBar.progress = initial
                 tvValue.text = "$initial%"
@@ -1317,7 +1317,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     seekBar.isEnabled = !isChecked
                 }
             }
-            "Freqüência de Energia" -> {
+            "Power Frequency" -> {
                 seekBar.visibility = android.view.View.GONE
                 tvValue.visibility = android.view.View.GONE
                 rgPower.visibility = android.view.View.VISIBLE
@@ -1338,7 +1338,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     saveCameraSetting("powerline", checkVal)
                 }
             }
-            "Compensação de Vinheta" -> {
+            "Vignette Compensation" -> {
                 val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
                 // Range scale is 25x finer: 100 on slider = 0.04 strength
                 // To restore: strength * 2500
@@ -1382,7 +1382,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     
 
     private fun showFlashEffect() {
-        // Criar view branca que cobre toda a tela
+        // Create a white view covering the whole screen
         val flashView = android.view.View(this)
         flashView.setBackgroundColor(android.graphics.Color.WHITE)
         flashView.layoutParams = android.widget.FrameLayout.LayoutParams(
@@ -1390,7 +1390,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         )
         
-        // Adicionar à tela
+        // Add to the screen
         val rootView = findViewById<android.view.ViewGroup>(android.R.id.content)
         rootView.addView(flashView)
         
@@ -1409,7 +1409,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         progressCapture.visibility = android.view.View.VISIBLE
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             progressCapture.visibility = android.view.View.GONE
-            showCustomToast("Salvo na Galeria")
+            showCustomToast("Saved to Gallery")
         }, 1500) // Simular 1.5s de processamento
     }
 
@@ -1417,7 +1417,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         progressRecord.visibility = android.view.View.VISIBLE
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             progressRecord.visibility = android.view.View.GONE
-            showCustomToast("Salvo na Galeria")
+            showCustomToast("Saved to Gallery")
         }, 1500) // Simular 1.5s de processamento
     }
 
@@ -1439,7 +1439,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         }
         recordingTimer?.post(recordingTimerRunnable!!)
         
-        // Iniciar pulsação vermelha no botão
+        // Start the red pulse on the button
         btnRecord.setImageResource(R.drawable.ic_stop)
         btnRecord.setColorFilter(android.graphics.Color.RED)
         
@@ -1461,7 +1461,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         btnRecord.clearColorFilter()
         btnRecord.setImageResource(R.drawable.ic_videocam)
         
-        // Mostrar círculo de carregamento após parar
+        // Show the loading circle after stopping
         showRecordProcessingEffect()
     }
 
@@ -1498,13 +1498,13 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     // UsbCameraManager.CameraListener implementation
     override fun onCameraConnected(width: Int, height: Int) {
-        // showCustomToast("Câmera conectada: ${width}x${height}")
+        // showCustomToast("Camera connected: ${width}x${height}")
         mCurrentCameraId = mCameraManager.getCameraIdentifier()
         currentWidth = width
         currentHeight = height
         mCameraRenderer.setCameraSize(width, height)
         
-        // Se estiver em modo anaglifo, recalcular aspect ratio se necessário
+        // If in anaglyph mode, recalculate the aspect ratio if needed
         if (isAnaglyph3D) {
              mCameraRenderer.setAspectRatio(1.777f) 
         }
@@ -1514,7 +1514,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     }
 
     override fun onCameraDisconnected() {
-        showCustomToast("Câmera Desconectada")
+        showCustomToast("Camera Disconnected")
     }
 
     private var activeErrorDialog: android.app.AlertDialog? = null
@@ -1541,26 +1541,26 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             scrollView.addView(textView)
 
             activeErrorDialog = android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                .setTitle("Erro da Câmera")
+                .setTitle("Camera Error")
                 .setView(scrollView)
-                .setPositiveButton("Copiar") { _, _ ->
+                .setPositiveButton("Copy") { _, _ ->
                      val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                      val clip = android.content.ClipData.newPlainText("Error Log", error)
                      clipboard.setPrimaryClip(clip)
-                     showCustomToast("Erro copiado")
+                     showCustomToast("Error copied")
                 }
-                .setNegativeButton("Fechar", null)
+                .setNegativeButton("Close", null)
                 .setOnDismissListener { activeErrorDialog = null }
                 .show()
         }
     }
 
     override fun onDeviceAttached(device: UsbDevice) {
-        showCustomToast("USB Conectado: ${device.deviceName}")
+        showCustomToast("USB Connected: ${device.deviceName}")
     }
 
     override fun onDeviceDetached(device: UsbDevice) {
-        showCustomToast("USB Desconectado: ${device.deviceName}")
+        showCustomToast("USB Disconnected: ${device.deviceName}")
     }
 
     private fun getOutputMediaFile(type: Int): File? {
@@ -1604,14 +1604,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     }
 
 
-    // Variáveis para o controle suave (Buttery Smooth)
+    // Variables for the smooth control (Buttery Smooth)
     private var targetFineH = 0f
     private var currentSmoothFineH = 0f
     private val parallaxHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val parallaxRunnable = object : Runnable {
         override fun run() {
-            // Lerp (Linear Interpolation) para suavizar o movimento
-            // Fator 0.1 = 10% do caminho por frame (movimento "amantegado")
+            // Lerp (Linear Interpolation) to smooth the motion
+            // Factor 0.1 = 10% of the way per frame (buttered-in motion)
             val diff = targetFineH - currentSmoothFineH
             if (kotlin.math.abs(diff) > 0.00001f) {
                 currentSmoothFineH += diff * 0.1f // Adjust smoothness here (0.05 = slower, 0.2 = faster)
@@ -1624,10 +1624,10 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         }
     }
 
-    // Variáveis globais para o setupParallaxAdjustment (precisam estar fora para o Runnable acessar se fossem locais, mas vou mover para escopo de classe se necessário ou manter setup aqui)
-    // Para simplificar, vou manter currentBaseH e currentV como membros da classe temporariamente ou acessíveis.
-    // Melhor: Mover currentBaseH e currentV para o escopo da classe para o Runnable acessar.
-    // Para simplificar, vou manter currentBaseH e currentV como membros da classe para o Runnable acessar.
+    // Globals for setupParallaxAdjustment (they must live outside if the Runnable is to reach them when local, so I will move them to class scope if needed or keep the setup here)
+    // For simplicity, I will keep currentBaseH and currentV as class members for now so they stay reachable.
+    // Better: move currentBaseH and currentV to class scope so the Runnable can reach them.
+    // For simplicity, I will keep currentBaseH and currentV as class members so the Runnable can reach them.
     
     private var currentBaseH = 0f
     private var currentV = 0f
@@ -1644,17 +1644,17 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 if (fromUser) {
                     when (seekBar?.id) {
                         R.id.seekBarParallaxH -> {
-                            // Ajuste Base: +/- 0.10 (Resposta Imediata)
+                            // Base Adjustment: +/- 0.10 (Immediate Response)
                             currentBaseH = (progress - 50) * 0.002f
                             val newH = currentBaseH + currentSmoothFineH
                             mCameraRenderer.setParallax(newH, currentV)
                             saveCameraSetting("parallax_h", newH)
                         }
                         R.id.seekBarParallaxFine -> {
-                            // Ajuste Fino: Define o Target, o Runnable faz o movimento suave
+                            // Fine Adjustment: sets the target, the Runnable animates the motion
                             // Range +/- 0.025
                             targetFineH = (progress - 50) * 0.0005f
-                            // Inicia o loop de animação se não estiver rodando
+                            // Start the animation loop if it is not running
                             parallaxHandler.removeCallbacks(parallaxRunnable)
                             parallaxHandler.post(parallaxRunnable)
                             
@@ -1687,7 +1687,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             currentBaseH = 0f
             currentV = 0f
             
-            // Suaviza o reset do Fine também
+            // Smooth the Fine reset as well
             targetFineH = 0f
             parallaxHandler.removeCallbacks(parallaxRunnable)
             parallaxHandler.post(parallaxRunnable)
@@ -1695,14 +1695,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             saveCameraSetting("parallax_h", 0f)
             saveCameraSetting("parallax_v", 0f)
             
-            // Aplica base e V imediatamente, o Fine vai animar até 0
+            // Apply base and V immediately, Fine animates down to 0
             mCameraRenderer.setParallax(0f + currentSmoothFineH, 0f)
         }
         
         btnSwap.setOnClickListener {
             isSwapped = !isSwapped
             mCameraRenderer.setSwapLeftRight(isSwapped)
-            showCustomToast("Inverter L/R: ${if(isSwapped) "ON" else "OFF"}")
+            showCustomToast("Swap L/R: ${if(isSwapped) "ON" else "OFF"}")
         }
     }
 
@@ -1719,13 +1719,13 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             // showCustomToast("DEBUG: Slider VISIBLE")
 
             val modeName = if (isAnaglyph) "Anaglifo" else "SBS"
-            // showCustomToast("Modo 3D: $modeName Ativado")
+            // showCustomToast("3D Mode: $modeName enabled")
             
             // 1 = SBS, 2 = Anaglyph
             mCameraRenderer.setMode(if (isAnaglyph) 2 else 1)
             
             if (isAnaglyph) {
-                // Forçar 16:9 no modo Anaglifo, pois ele combina os dois olhos em um único frame 16:9
+                // Force 16:9 in Anaglyph mode, since it combines both eyes into a single 16:9 frame
                 currentAspectRatioIndex = aspectRatios.indexOfFirst { it.second == "16:9" }
                 if (currentAspectRatioIndex != -1) {
                     val (ratio, label) = aspectRatios[currentAspectRatioIndex]
@@ -1733,18 +1733,18 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     findViewById<android.widget.Button>(R.id.btnAspectRatio).text = label
                 }
             } else {
-                // No modo SBS ou Normal, geralmente o AUTO ou o que estiver selecionado funciona melhor.
-                // Mas se for SBS e a câmera for 32:9, o AUTO vai mostrar as duas imagens.
+                // In SBS or Normal mode, AUTO or whatever is selected usually works best.
+                // But if it is SBS and the camera is 32:9, AUTO will show both images.
             }
         } else {
             btnAdjust.visibility = android.view.View.GONE
             btnReset.visibility = android.view.View.GONE
             findViewById<android.view.View>(R.id.parallaxControlPanel).visibility = android.view.View.GONE
             findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE
-            // showCustomToast("Modo 2D")
+            // showCustomToast("2D Mode")
             mCameraRenderer.setMode(0)
             
-            // Voltar para AUTO ao sair do 3D
+            // Return to AUTO when leaving 3D
             currentAspectRatioIndex = 0 // AUTO
             val (ratio, label) = aspectRatios[currentAspectRatioIndex]
             mCameraRenderer.setAspectRatio(ratio)
@@ -1758,7 +1758,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             android.provider.MediaStore.Files.FileColumns._ID,
             android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE
         )
-        // Buscamos na nossa pasta StereoCam UVC
+        // Look in our StereoCam UVC folder
         val selection = "${android.provider.MediaStore.Files.FileColumns.DATA} like ?"
         val selectionArgs = arrayOf("%DCIM/StereoCam UVC/%")
         val sortOrder = "${android.provider.MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
@@ -1791,7 +1791,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             val mediaStorageDir = File(Environment.getExternalStoragePublicDirectory(dirType), "StereoCam UVC")
             
             if (!mediaStorageDir.exists()) {
-                showCustomToast("Pasta StereoCam UVC ainda não existe. Tire uma foto primeiro!")
+                showCustomToast("StereoCam UVC folder does not exist yet. Take a photo first!")
                 return
             }
 
@@ -1801,21 +1801,21 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 intent.data = latestUri
                 intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                // Se for pacote de galeria específico, o Android descobre automaticamente pela uri
+                // If it is a package-specific gallery, Android resolves it from the uri automatically
                 if (intent.resolveActivity(packageManager) != null) {
                     startActivity(intent)
                     return
                 }
             }
 
-            // Fallback 1: Abre a galeria geral filtrando a pasta
+            // Fallback 1: open the general gallery filtered to the folder
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
             intent.type = "image/*"
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             if (intent.resolveActivity(packageManager) != null) {
                 startActivity(intent)
             } else {
-                showCustomToast("Nenhum app de galeria encontrado.")
+                showCustomToast("No gallery app found.")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error opening gallery folder", e)
@@ -1857,7 +1857,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         }
 
         val tvInfo = android.widget.TextView(this).apply {
-            text = "Calibre o atraso em frames do sensor para sincronizar com a latência do vídeo USB.\n\nValor Atual: $gyroDelayFrames frames (${gyroDelayFrames * 10} ms)"
+            text = "Calibrate the sensor frame delay to sync with USB video latency.\n\nCurrent value: $gyroDelayFrames frames (${gyroDelayFrames * 10} ms)"
             setTextColor(android.graphics.Color.WHITE)
             textSize = 14f
             setPadding(0, 0, 0, 40)
@@ -1869,7 +1869,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         }
 
         val tvPreview = android.widget.TextView(this).apply {
-            text = "Recomendado: 10 a 20 frames."
+            text = "Recommended: 10 to 20 frames."
             setTextColor(android.graphics.Color.LTGRAY)
             textSize = 12f
             setPadding(0, 20, 0, 0)
@@ -1878,8 +1878,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         seekBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                 gyroDelayFrames = progress
-                tvInfo.text = "Calibre o atraso em frames do sensor para sincronizar com a latência do vídeo USB.\n\nValor Atual: $gyroDelayFrames frames (${gyroDelayFrames * 10} ms)"
-                // Salvar automaticamente ao mexer
+                tvInfo.text = "Calibrate the sensor frame delay to sync with USB video latency.\n\nCurrent value: $gyroDelayFrames frames (${gyroDelayFrames * 10} ms)"
+                // Save automatically when moved
                 getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
                     .putInt("gyro_delay_frames", gyroDelayFrames)
                     .apply()
