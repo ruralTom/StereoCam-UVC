@@ -353,7 +353,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 "EIS Sync ($gyroDelayFrames frames)",
                 "Battery Life " + (if(isShowBattery) "[ON]" else "[OFF]"),
                 "Rotate Camera 180°",
-                "Reset Camera Memory"
+                "Reset Camera Memory",
+                "Camera Capabilities Report",
+                "USB Probe (all devices)"
             )
 
             android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
@@ -404,6 +406,24 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                         }
                         10 -> {
                             resetCameraSettingsMem()
+                        }
+                        11 -> {
+                            showReportDialog("Camera Capabilities Report", mCameraManager.getCapabilitiesReport())
+                        }
+                        12 -> {
+                            showCustomToast("Probing USB devices...")
+                            Thread {
+                                val report = try {
+                                    mCameraManager.getUsbProbeReport()
+                                } catch (e: Exception) {
+                                    "Probe failed: ${e.message}"
+                                }
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        showReportDialog("USB Probe", report)
+                                    }
+                                }
+                            }.start()
                         }
                     }
                 }
@@ -1519,6 +1539,31 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     private var activeErrorDialog: android.app.AlertDialog? = null
 
+    // Scrollable, selectable text dialog used for diagnostic reports.
+    private fun showReportDialog(title: String, body: String) {
+        val scrollView = android.widget.ScrollView(this)
+        val textView = android.widget.TextView(this).apply {
+            text = body
+            setPadding(50, 50, 50, 50)
+            textSize = 14f
+            setTextIsSelectable(true)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        scrollView.addView(textView)
+
+        android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
+            .setTitle(title)
+            .setView(scrollView)
+            .setPositiveButton("Copy") { _, _ ->
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                val clip = android.content.ClipData.newPlainText(title, body)
+                clipboard.setPrimaryClip(clip)
+                showCustomToast("Report copied")
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     override fun onCameraError(error: String) {
         runOnUiThread {
             // Log error
@@ -1894,7 +1939,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
         val dialog = android.app.AlertDialog.Builder(this)
             .setView(dialogView)
-            .setPositiveButton("Fechar", null)
+            .setPositiveButton("Close", null)
             .create()
             
         dialog.window?.let { window ->

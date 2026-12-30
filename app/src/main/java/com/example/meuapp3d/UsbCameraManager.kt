@@ -370,16 +370,118 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     }
 
 
+    private fun isSbsLike(width: Int, height: Int): Boolean {
+        if (height <= 0) return false
+        val ratio = width.toDouble() / height
+        // 2 x 16:9 = 32:9 (e.g. 3840x1080, 2560x720) or 2 x 4:3 = 8:3 (e.g. 2560x960)
+        return Math.abs(ratio - 32.0 / 9.0) < 0.08 || Math.abs(ratio - 8.0 / 3.0) < 0.08
+    }
+
+    private fun appendSizeList(sb: StringBuilder, indent: String, sizes: List<com.serenegiant.usb.Size>?) {
+        if (sizes.isNullOrEmpty()) {
+            sb.append("${indent}No sizes reported.\n")
+            return
+        }
+        // The native list can repeat the same resolution for each frame interval.
+        val unique = LinkedHashMap<String, com.serenegiant.usb.Size>()
+        sizes.forEach { s -> if (!unique.containsKey("${s.width}x${s.height}")) unique["${s.width}x${s.height}"] = s }
+        unique.values
+            .sortedWith(compareByDescending<com.serenegiant.usb.Size> { it.width * it.height }.thenByDescending { it.width })
+            .forEach { s ->
+                val fps = try { s.fps } catch (e: Exception) { null }
+                val fpsText = if (fps != null && fps.isNotEmpty()) {
+                    "  fps " + fps.joinToString("/") { f ->
+                        if (f % 1f == 0f) f.toInt().toString() else String.format("%.1f", f)
+                    }
+                } else ""
+                val tag = when {
+                    isSbsLike(s.width, s.height) -> "   <-- SBS (2 x 16:9 or 2 x 4:3)"
+                    s.height > 0 && Math.abs(s.width.toDouble() / s.height - 16.0 / 9.0) < 0.05 -> "   (16:9 single view)"
+                    else -> ""
+                }
+                sb.append("${indent}- ${s.width}x${s.height}$fpsText$tag\n")
+            }
+    }
+
+    // Probes every attached USB device: descriptors for everything, and for UVC
+    // devices (class 14) an attempt to open them and list the supported sizes.
+    // Devices without USB permission must be picked once in Select Camera first.
+    fun getUsbProbeReport(): String {
+        val sb = StringBuilder()
+        sb.append("=== USB Probe ===\n")
+        val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        val devices = usbManager.deviceList.values.sortedBy { it.deviceName }
+        if (devices.isEmpty()) {
+            sb.append("No USB devices attached.\n")
+            return sb.toString()
+        }
+        val activeName = mUVCCamera?.device?.deviceName
+        for (dev in devices) {
+            sb.append("\nDevice ${dev.deviceName}\n")
+            sb.append("  VID:PID %04X:%04X  class %d/%d  interfaces %d\n".format(
+                dev.vendorId, dev.productId, dev.deviceClass, dev.deviceSubclass, dev.interfaceCount))
+            var isUvc = false
+            for (i in 0 until dev.interfaceCount) {
+                val intf = dev.getInterface(i)
+                if (intf.interfaceClass == 14) isUvc = true
+                sb.append("  iface %d: class %d subclass %d protocol %d endpoints %d\n".format(
+                    intf.id, intf.interfaceClass, intf.interfaceSubclass, intf.interfaceProtocol, intf.endpointCount))
+            }
+            if (!isUvc) {
+                sb.append("  Not a UVC (video class) device.\n")
+                continue
+            }
+            val hasPerm = usbManager.hasPermission(dev)
+            sb.append("  UVC: yes   USB permission: ${if (hasPerm) "granted" else "not granted"}\n")
+            if (dev.deviceName == activeName) {
+                sb.append("  Currently used by the preview stream, sizes from the live camera:\n")
+                appendSizeList(sb, "  ", mUVCCamera?.supportedSizeList)
+                continue
+            }
+            if (!hasPerm) {
+                sb.append("  Pick it once in Select Camera to grant permission, then probe again.\n")
+                continue
+            }
+            // Temporarily claim the device just long enough to read its size list.
+            var probeMonitor: USBMonitor? = null
+            var camera: UVCCamera? = null
+            var ctrlBlock: USBMonitor.UsbControlBlock? = null
+            try {
+                probeMonitor = USBMonitor(context, mDummyListener)
+                ctrlBlock = probeMonitor.openDevice(dev)
+                if (ctrlBlock == null) {
+                    sb.append("  Could not open the device (openDevice returned null).\n")
+                } else {
+                    camera = UVCCamera()
+                    camera.open(ctrlBlock)
+                    val sizes = try { camera.supportedSizeList } catch (e: Exception) {
+                        sb.append("  Reading sizes failed: ${e.message}\n")
+                        null
+                    }
+                    if (sizes != null) appendSizeList(sb, "  ", sizes)
+                }
+            } catch (e: Exception) {
+                sb.append("  Probe failed: ${e.message}\n")
+            } finally {
+                try { camera?.stopPreview() } catch (_: Exception) {}
+                try { camera?.destroy() } catch (_: Exception) {}
+                try { ctrlBlock?.close() } catch (_: Exception) {}
+                try { probeMonitor?.destroy() } catch (_: Exception) {}
+            }
+        }
+        return sb.toString()
+    }
+
     fun getCapabilitiesReport(): String {
         val sb = StringBuilder()
         sb.append("=== Camera Capabilities Report ===\n")
-        sb.append("Data: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}\n")
+        sb.append("Date: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}\n")
         
         if (mUVCCamera == null) {
             sb.append("Status: Camera NOT connected.\n")
             return sb.toString()
         }
-        sb.append("Status: Conectada\n\n")
+        sb.append("Status: Connected\n\n")
 
         sb.append("--- Supported Resolutions ---\n")
         try {
@@ -396,12 +498,12 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
         }
         sb.append("\n")
 
-        sb.append("--- Controles de Imagem ---\n")
+        sb.append("--- Image Controls ---\n")
         
         fun checkControl(name: String, getter: () -> Int?) {
             try {
                 val value = getter()
-                sb.append("$name: Suportado (Valor atual: $value)\n")
+                sb.append("$name: Supported (Current value: $value)\n")
             } catch (e: Exception) {
                 sb.append("$name: Not Supported / Error (${e.message})\n")
             }
@@ -469,7 +571,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
         checkFeature("Auto Exposure", listOf("getAutoExposure", "setAutoExposure"))
         checkFeature("Auto WhiteBalance", listOf("getAutoWhiteBlance", "setAutoWhiteBlance", "getAutoWhiteBalance", "setAutoWhiteBalance"))
         
-        sb.append("\n--- Outros ---\n")
+        sb.append("\n--- Other ---\n")
         checkFeature("Backlight Compensation", listOf("getBacklightComp", "setBacklightComp"))
         checkFeature("Powerline Frequency (50/60Hz)", listOf("getPowerlineFrequency", "setPowerlineFrequency"))
 
