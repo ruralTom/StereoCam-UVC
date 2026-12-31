@@ -19,6 +19,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
 
     interface RendererListener {
         fun onSurfaceCreated(inputSurface: Surface)
+        fun onRendererError(message: String) {}
     }
 
     companion object {
@@ -49,6 +50,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
     
     // GL Logic
     private var mProgramId = 0
+    private var mShaderError: String? = null
     private var mPositionHandle = 0
     private var mTextureCoordHandle = 0
     private var mMVPMatrixHandle = 0
@@ -594,13 +596,13 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 }
 
                 if (uMode == 1) {
-                    float hFactor = clamp(1.0f - 2.0f * abs(uParallaxH), 0.01f, 1.0f);
-                    float vFactor = clamp(1.0f - 2.0f * abs(uParallaxV), 0.01f, 1.0f);
-                    zoomFactor *= max(1.0f / hFactor, 1.0f / vFactor);
+                    float hFactor = clamp(1.0 - 2.0 * abs(uParallaxH), 0.01, 1.0);
+                    float vFactor = clamp(1.0 - 2.0 * abs(uParallaxV), 0.01, 1.0);
+                    zoomFactor *= max(1.0 / hFactor, 1.0 / vFactor);
                 } else if (uMode == 2) {
-                    float hFactor = clamp(1.0f - 4.0f * abs(uParallaxH), 0.01f, 1.0f);
-                    float vFactor = clamp(1.0f - 2.0f * abs(uParallaxV), 0.01f, 1.0f);
-                    zoomFactor *= max(1.0f / hFactor, 1.0f / vFactor);
+                    float hFactor = clamp(1.0 - 4.0 * abs(uParallaxH), 0.01, 1.0);
+                    float vFactor = clamp(1.0 - 2.0 * abs(uParallaxV), 0.01, 1.0);
+                    zoomFactor *= max(1.0 / hFactor, 1.0 / vFactor);
                 }
                 
                 vec2 center = vec2(0.5, 0.5);
@@ -746,11 +748,28 @@ class CameraRenderer(private val listener: RendererListener, private val context
         
         val vertexShader = loadShader(GLES20.GL_VERTEX_SHADER, vertexShaderCode)
         val fragmentShader = loadShader(GLES20.GL_FRAGMENT_SHADER, fragmentShaderCode)
-        
+
+        if (vertexShader == 0 || fragmentShader == 0) {
+            val msg = mShaderError ?: "Shader compilation failed"
+            Diag.log("renderer", "shader compile failed: $msg")
+            listener.onRendererError("Graphics shader failed to build on this device:\n\n$msg")
+        }
+
         mProgramId = GLES20.glCreateProgram()
         GLES20.glAttachShader(mProgramId, vertexShader)
         GLES20.glAttachShader(mProgramId, fragmentShader)
         GLES20.glLinkProgram(mProgramId)
+
+        val linkStatus = IntArray(1)
+        GLES20.glGetProgramiv(mProgramId, GLES20.GL_LINK_STATUS, linkStatus, 0)
+        if (linkStatus[0] == 0) {
+            val linkLog = GLES20.glGetProgramInfoLog(mProgramId)
+            Log.e(TAG, "Could not link program: $linkLog")
+            Diag.log("renderer", "program link failed: $linkLog")
+            listener.onRendererError("Graphics program failed to link:\n\n$linkLog")
+        } else {
+            Diag.log("renderer", "shaders compiled and linked OK")
+        }
         
         mPositionHandle = GLES20.glGetAttribLocation(mProgramId, "vPosition")
         mTextureCoordHandle = GLES20.glGetAttribLocation(mProgramId, "vTexCoord")
@@ -787,7 +806,10 @@ class CameraRenderer(private val listener: RendererListener, private val context
         GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compiled, 0)
         if (compiled[0] == 0) {
             val typeStr = if (type == GLES20.GL_VERTEX_SHADER) "VERTEX" else "FRAGMENT"
-            Log.e("CameraRenderer", "Could not compile $typeStr shader: ${GLES20.glGetShaderInfoLog(shader)}")
+            val infoLog = GLES20.glGetShaderInfoLog(shader)
+            mShaderError = "Could not compile $typeStr shader: $infoLog"
+            Log.e("CameraRenderer", "Could not compile $typeStr shader: $infoLog")
+            Diag.log("renderer", "compile failed ($typeStr): $infoLog")
             GLES20.glDeleteShader(shader)
             return 0
         }

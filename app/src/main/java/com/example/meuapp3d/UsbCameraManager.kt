@@ -37,29 +37,69 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     // ...
 
     private fun connectToDevice(device: UsbDevice) {
-        // ...
-        
+        Diag.log("connectToDevice", "device=${device.deviceName} usbMonitor=${mUSBMonitor != null}")
+        val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        // The USB_PERMISSION broadcast (and UsbManager.grantPermission from the system
+        // dialog) can land a beat before UsbManager.hasPermission() starts reporting
+        // true on newer Android builds. Without this wait, openDevice() throws
+        // SecurityException and the app never gets as far as opening the camera.
+        var permitted = usbManager.hasPermission(device)
+        var waited = 0
+        while (!permitted && waited < 1500) {
+            Thread.sleep(100)
+            waited += 100
+            permitted = usbManager.hasPermission(device)
+        }
+        Diag.log("connectToDevice", "hasPermission=$permitted (waited ${waited}ms)")
+        if (!permitted) {
+            lastOpenInfo = "USB permission report says granted, but UsbManager.hasPermission() is still false after ${waited}ms."
+            Diag.log("connectToDevice", "permission still false -> asking user to retry")
+            listener.onCameraError(
+                "USB permission isn't active yet.\n\n" +
+                    "If you just tapped OK, try picking the camera again in a moment.\n\n" +
+                    "If it keeps failing: this phone blocks USB video devices while the system CAMERA or MICROPHONE privacy toggle is on. " +
+                    "Turn the camera/microphone access tiles back on (Quick Settings, or Settings > Security & privacy), then pick the camera again.\n\n" +
+                    lastOpenInfo
+            )
+            return
+        }
         try {
             // Use USBMonitor to open device and get ControlBlock
-            val ctrlBlock = mUSBMonitor?.openDevice(device)
+            var ctrlBlock: USBMonitor.UsbControlBlock? = null
+            try {
+                ctrlBlock = mUSBMonitor?.openDevice(device)
+            } catch (se: SecurityException) {
+                Diag.log("connectToDevice", "openDevice SecurityException, retrying once after 500ms")
+                Thread.sleep(500)
+                ctrlBlock = mUSBMonitor?.openDevice(device)
+            }
+            Diag.log("connectToDevice", "openDevice returned ${if (ctrlBlock != null) "control block" else "NULL"}")
             if (ctrlBlock != null) {
                 mCtrlBlock = ctrlBlock
                 openCamera(ctrlBlock)
                 // Listener called inside openCamera now, or we can call here if we knew the size.
                 // Better to call in openCamera after size is set.
             } else {
-                 listener.onCameraError("Failed to open USB control")
+                val msg = "Failed to open USB control block\n\n$lastOpenInfo"
+                lastOpenInfo = msg
+                Diag.log("connectToDevice", "openDevice null -> reporting error")
+                listener.onCameraError(msg)
             }
         } catch (e: Exception) {
-            // ...
+            val detail = Diag.describeThrowable(e)
+            Diag.log("connectToDevice", "EXCEPTION $detail")
+            lastOpenInfo = "connectToDevice exception: $detail"
+            listener.onCameraError("Could not open USB device: ${e.javaClass.simpleName}: ${e.message}\n\n$detail")
         }
     }
 
     private fun openCamera(ctrlBlock: USBMonitor.UsbControlBlock) {
+        Diag.log("openCamera", "camera.open() starting")
         val camera = UVCCamera()
         val sb = StringBuilder()
         try {
             camera.open(ctrlBlock)
+            Diag.log("openCamera", "camera.open() OK")
 
             val supported: List<com.serenegiant.usb.Size> = try {
                 camera.supportedSizeList ?: emptyList()
@@ -67,6 +107,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                 sb.append("supportedSizeList failed: ${e.message}\n")
                 emptyList()
             }
+            Diag.log("openCamera", "supported sizes: " + supported.joinToString(",") { "${it.width}x${it.height}" })
             sb.append("Supported sizes: ")
             sb.append(
                 if (supported.isEmpty()) "(none reported)"
@@ -114,6 +155,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
 
             if (chosen == null) {
                 lastOpenInfo = sb.toString() + "No advertised mode could be started.\n"
+                Diag.log("openCamera", "no mode could be started")
                 try { camera.destroy() } catch (_: Exception) {}
                 listener.onCameraError("Camera opened, but none of its video modes could be started.\n\n$lastOpenInfo")
                 return
@@ -123,6 +165,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
             currentHeight = chosen.second
             mCurrentFrameFormat = chosenFormat
             sb.append("Chosen: ${currentWidth}x${currentHeight} ${if (chosenFormat == UVCCamera.FRAME_FORMAT_MJPEG) "MJPEG" else "YUYV"}\n")
+            Diag.log("openCamera", "chosen ${currentWidth}x${currentHeight} fmt=$chosenFormat")
 
             if (mPreviewSurface != null) {
                 Log.d(TAG, "Starting preview on surface: $mPreviewSurface")
@@ -145,6 +188,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
             
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open camera", e)
+            Diag.log("openCamera", "FAILED ${Diag.describeThrowable(e)}")
             lastOpenInfo = sb.toString() + "Open failed: ${e.message}\n"
             try { camera.destroy() } catch (_: Exception) {}
             listener.onCameraError("Could not open camera: ${e.message}\n\n$lastOpenInfo")
@@ -159,10 +203,13 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     private val mUsbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val action = intent.action
+            Diag.log("receiver", "onReceive action=$action")
             if (ACTION_USB_PERMISSION == action) {
                 synchronized(this) {
                     val device: UsbDevice? = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-                    if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    Diag.log("receiver", "permission granted=$granted device=${device?.deviceName}")
+                    if (granted) {
                         if (device != null) {
                             connectToDevice(device)
                         }
@@ -201,6 +248,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     }
 
     init {
+        Diag.init(context)
         // Initialize USBMonitor with dummy listener to satisfy constructor requirement
         mUSBMonitor = USBMonitor(context, mDummyListener) 
     }
@@ -219,6 +267,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                 context.registerReceiver(mUsbReceiver, filter)
             }
             isReceiverRegistered = true
+            Diag.log("register", "receiver registered, sdk=${Build.VERSION.SDK_INT}")
             
             // Re-create PendingIntent with correct flags
             val intent = Intent(ACTION_USB_PERMISSION)
@@ -233,6 +282,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
 
     fun unregister() {
         if (isReceiverRegistered) {
+            Diag.log("unregister", "unregistering receiver")
             try {
                 context.unregisterReceiver(mUsbReceiver)
             } catch (e: Exception) {
@@ -262,6 +312,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
 
     fun requestPermission(device: UsbDevice) {
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        Diag.log("requestPermission", "device=${device.deviceName} hasPermission=${usbManager.hasPermission(device)} intent=${mPermissionIntent != null}")
         if (usbManager.hasPermission(device)) {
             connectToDevice(device)
         } else {

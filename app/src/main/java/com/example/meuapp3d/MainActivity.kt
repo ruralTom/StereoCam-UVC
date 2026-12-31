@@ -160,6 +160,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diag.init(this)
+        Diag.log("activity", "onCreate instances=${savedInstanceState != null}")
         
         gestureDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
@@ -179,6 +181,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                          mCameraManager.setPreviewSurface(inputSurface)
                      }
                  }
+             }
+             override fun onRendererError(message: String) {
+                 runOnUiThread { onCameraError(message) }
              }
         }, this)
         
