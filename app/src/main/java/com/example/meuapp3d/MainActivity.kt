@@ -185,6 +185,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
         val savedVignette = prefs.getFloat("vignette_strength", 0.0f)
         mCameraRenderer.setVignetteStrength(savedVignette)
+        mCameraRenderer.set2DEye(prefs.getInt("2d_eye", 1))
         
         gyroDelayFrames = prefs.getInt("gyro_delay_frames", 15) // Default is 15 frames of delay
         
@@ -334,11 +335,13 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 CameraRenderer.SAVE_FORMAT_SBS -> "SBS"
                 CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
                 CameraRenderer.SAVE_FORMAT_DUAL -> "DUAL L/R"
+                CameraRenderer.SAVE_FORMAT_2D -> "2D Single Lens"
                 else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
             }
             val videoFormatStr = when(videoSaveFormat) {
                 CameraRenderer.SAVE_FORMAT_SBS -> "SBS"
                 CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
+                CameraRenderer.SAVE_FORMAT_2D -> "2D Single Lens"
                 else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
             }
             
@@ -355,7 +358,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 "Rotate Camera 180°",
                 "Reset Camera Memory",
                 "Camera Capabilities Report",
-                "USB Probe (all devices)"
+                "USB Probe (all devices)",
+                "2D Lens (" + (if (mCameraRenderer.get2DEye() == 2) "Right" else "Left") + ")"
             )
 
             android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
@@ -425,6 +429,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                                 }
                             }.start()
                         }
+                        13 -> {
+                            val nextEye = if (mCameraRenderer.get2DEye() == 2) 1 else 2
+                            mCameraRenderer.set2DEye(nextEye)
+                            getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+                                .putInt("2d_eye", nextEye)
+                                .apply()
+                            showCustomToast("2D lens: " + if (nextEye == 2) "Right" else "Left")
+                        }
                     }
                 }
                 .show()
@@ -483,6 +495,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 findViewById<android.view.View>(R.id.parallaxControlPanel).visibility = android.view.View.GONE
                 findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE
                 mCameraRenderer.setMode(0) // 0 = 2D
+                // 2D mode saves single-eye photos/video, never a side-by-side pair
+                photoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
+                videoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
                 
                 // Reset aspect ratio to AUTO when exiting 3D
                 mCameraRenderer.setAspectRatio(0f)
@@ -786,7 +801,10 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                         try {
                             val h = currentHeight
                             val (ratioVal, _) = aspectRatios[currentAspectRatioIndex]
-                            val aspect = if (ratioVal > 0) ratioVal else (currentWidth.toFloat() / currentHeight.toFloat())
+                            val rawAspect = currentWidth.toFloat() / currentHeight.toFloat()
+                            val aspect = if (ratioVal > 0) ratioVal
+                                else if (videoSaveFormat == CameraRenderer.SAVE_FORMAT_2D && rawAspect > 1.8f) rawAspect / 2f
+                                else rawAspect
                             var w = (h * aspect).toInt()
                             if (w % 2 != 0) w++
                             mCurrentVideoFile = file
@@ -874,8 +892,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         mCameraRenderer.setRotate180(rotate180)
         
         // 4. Photo Format (Dual)
-        photoSaveFormat = prefs.getInt("${cameraId}_photo_format", CameraRenderer.SAVE_FORMAT_SBS)
-        videoSaveFormat = prefs.getInt("${cameraId}_video_format", CameraRenderer.SAVE_FORMAT_SBS)
+        if (is3DActive) {
+            photoSaveFormat = prefs.getInt("${cameraId}_photo_format", CameraRenderer.SAVE_FORMAT_SBS)
+            videoSaveFormat = prefs.getInt("${cameraId}_video_format", CameraRenderer.SAVE_FORMAT_SBS)
+        } else {
+            // Plain 2D view always saves a single-eye frame
+            photoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
+            videoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
+        }
         
         // 5. Stream Format
         val streamFormat = prefs.getInt("${cameraId}_stream_format", UVCCamera.FRAME_FORMAT_MJPEG)
@@ -973,8 +997,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         findViewById<android.widget.SeekBar>(R.id.seekBarParallaxFine).progress = 50
         
         mCameraRenderer.setRotate180(false)
-        photoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
-        videoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
+        photoSaveFormat = if (is3DActive) CameraRenderer.SAVE_FORMAT_SBS else CameraRenderer.SAVE_FORMAT_2D
+        videoSaveFormat = if (is3DActive) CameraRenderer.SAVE_FORMAT_SBS else CameraRenderer.SAVE_FORMAT_2D
         
         showCustomToast("Memory reset to defaults.")
     }
@@ -1516,6 +1540,47 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         ContextCompat.checkSelfPermission(baseContext, it) == PackageManager.PERMISSION_GRANTED
     }
 
+    // Frame watchdog: a camera can open fine and still deliver no frames
+    // (e.g. 3840x1080@60 is more than the phone's USB link can carry).
+    private val frameWatchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var frameWatchdogTask: Runnable? = null
+
+    private fun armFrameWatchdog(attempt: Int) {
+        frameWatchdogTask?.let { frameWatchdogHandler.removeCallbacks(it) }
+        val baseFrames = mCameraRenderer.getFrameCount()
+        val task = Runnable {
+            if (!::mCameraManager.isInitialized || !mCameraManager.isCameraConnected()) return@Runnable
+            if (mCameraRenderer.getFrameCount() > baseFrames) return@Runnable
+            onNoVideoFrames(attempt)
+        }
+        frameWatchdogTask = task
+        frameWatchdogHandler.postDelayed(task, 4000)
+    }
+
+    private fun onNoVideoFrames(attempt: Int) {
+        val sizes = mCameraManager.getSupportedResolutions()
+            .sortedByDescending { it.width.toLong() * it.height }
+        val next = sizes.firstOrNull { it.width < currentWidth || (it.width == currentWidth && it.height < currentHeight) }
+        if (attempt < 3 && next != null) {
+            showCustomToast("No video at ${currentWidth}x${currentHeight} - trying ${next.width}x${next.height}")
+            currentWidth = next.width
+            currentHeight = next.height
+            mCameraManager.setResolution(currentWidth, currentHeight, currentFps)
+            mCameraRenderer.setCameraSize(currentWidth, currentHeight)
+            armFrameWatchdog(attempt + 1)
+        } else {
+            val report = buildString {
+                append("The camera opened at ${currentWidth}x${currentHeight} but no video frames arrived in 4 seconds.\n\n")
+                append("Supported sizes: ")
+                append(if (sizes.isEmpty()) "(none reported)" else sizes.joinToString(", ") { "${it.width}x${it.height}" })
+                append("\n\n")
+                append(mCameraManager.getOpenDiagnostics())
+                append("\nTry: Change Resolution -> pick a smaller mode, or Stream Format -> YUV.")
+            }
+            showReportDialog("Camera opened, no video", report)
+        }
+    }
+
     // UsbCameraManager.CameraListener implementation
     override fun onCameraConnected(width: Int, height: Int) {
         // showCustomToast("Camera connected: ${width}x${height}")
@@ -1531,9 +1596,11 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         
         // Load persistent settings for this camera
         loadCameraSettings()
+        armFrameWatchdog(0)
     }
 
     override fun onCameraDisconnected() {
+        frameWatchdogTask?.let { frameWatchdogHandler.removeCallbacks(it) }
         showCustomToast("Camera Disconnected")
     }
 

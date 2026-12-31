@@ -25,6 +25,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         const val SAVE_FORMAT_SBS = 0
         const val SAVE_FORMAT_ANAGLYPH = 1
         const val SAVE_FORMAT_DUAL = 2
+        const val SAVE_FORMAT_2D = 3
     }
 
     private val TAG = "CameraRenderer"
@@ -65,6 +66,11 @@ class CameraRenderer(private val listener: RendererListener, private val context
     // State
     private var requestRender = false
     private var mMode = 0 // 0=2D, 1=SBS, 2=Anaglyph
+    // 2D single-lens crop: 1 = left half of the frame, 2 = right half.
+    // Only applied when the incoming stream is actually a stereo pair (aspect > 1.8).
+    private var m2DEye = 1
+    private var mCrop2DHandle = 0
+    @Volatile private var mFrameCount = 0L
     private var mParallaxH = 0f
     private var mParallaxV = 0f
     private var mVignetteStrength = 0.0f
@@ -163,6 +169,17 @@ class CameraRenderer(private val listener: RendererListener, private val context
     fun setMode(mode: Int) {
         mMode = mode
     }
+
+    fun set2DEye(eye: Int) {
+        synchronized(mSync) {
+            m2DEye = if (eye == 2) 2 else 1
+            requestRender = true
+        }
+    }
+
+    fun get2DEye(): Int = m2DEye
+
+    fun getFrameCount(): Long = mFrameCount
     
     fun setParallax(h: Float, v: Float) {
         mParallaxH = h
@@ -290,6 +307,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
                  mMode = 1 
             } else if (mRecFormat == SAVE_FORMAT_ANAGLYPH) {
                  mMode = 2
+            } else if (mRecFormat == SAVE_FORMAT_2D) {
+                mMode = 0
             }
             
             drawFrame(mRecWidth, mRecHeight)
@@ -319,14 +338,19 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 // Fixed height = camera height
                 // Width = height * aspect ratio
                 val height = mCameraHeight
+                val camRatio = if (mCameraHeight > 0) mCameraWidth.toFloat() / mCameraHeight.toFloat() else 1.777f
+                val dualInputCapture = camRatio > 1.8f
                 // If Dual mode + fixed Aspect Ratio, we must render at DOUBLE width (32:9 instead of 16:9)
                 // so each eye gets the full requested aspect ratio.
                 val effectiveAspectRatio = if (format == SAVE_FORMAT_DUAL && mAspectRatio > 0) {
                     mAspectRatio * 2f
+                } else if (format == SAVE_FORMAT_2D) {
+                    // Single-eye still: half the frame when the source is a stereo pair
+                    if (mAspectRatio > 0) mAspectRatio else if (dualInputCapture) camRatio / 2f else camRatio
                 } else if (mAspectRatio > 0) {
                     mAspectRatio 
                 } else {
-                    (mCameraWidth.toFloat() / mCameraHeight.toFloat())
+                    camRatio
                 }
                 
                 var width = (height * effectiveAspectRatio).toInt()
@@ -370,6 +394,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
                     mMode = 1
                 } else if (format == SAVE_FORMAT_ANAGLYPH) {
                     mMode = 2
+                } else if (format == SAVE_FORMAT_2D) {
+                    mMode = 0
                 }
                 
                 mIsCaptureMode = true
@@ -449,6 +475,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
     }
     
     override fun onFrameAvailable(surfaceTexture: SurfaceTexture?) {
+        mFrameCount++
         synchronized(mSync) {
             requestRender = true
             mSync.notifyAll()
@@ -533,6 +560,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
             uniform float uParallaxH;
             uniform float uParallaxV;
             uniform int uSwap; // 0=Normal, 1=Swapped
+            uniform int uCrop2D; // 0=full frame, 1=left half, 2=right half (2D single-lens mode)
             uniform float uVignetteStrength;
             uniform int uRotate180;
             uniform int uEisActive;
@@ -694,8 +722,15 @@ class CameraRenderer(private val listener: RendererListener, private val context
                     gl_FragColor = color;
                     
                 } else {
-                    // 2D Pass-through or other
-                    vec4 color = texture2D(uTexture, uv);
+                    // 2D single-lens mode: if the camera delivers a stereo pair (32:9),
+                    // show only one eye. A normal single-lens camera passes through whole.
+                    vec2 uv2D = uv;
+                    if (uCrop2D == 1) {
+                        uv2D.x = uv.x * 0.5;
+                    } else if (uCrop2D == 2) {
+                        uv2D.x = uv.x * 0.5 + 0.5;
+                    }
+                    vec4 color = texture2D(uTexture, uv2D);
                     if (uVignetteStrength > 0.0) {
                         float dx = (uv.x - 0.5);
                         float dy = (uv.y - 0.5);
@@ -726,6 +761,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         mParallaxVHandle = GLES20.glGetUniformLocation(mProgramId, "uParallaxV")
         mSTMatrixHandle = GLES20.glGetUniformLocation(mProgramId, "uSTMatrix")
         mSwapHandle = GLES20.glGetUniformLocation(mProgramId, "uSwap")
+        mCrop2DHandle = GLES20.glGetUniformLocation(mProgramId, "uCrop2D")
         mVignetteStrengthHandle = GLES20.glGetUniformLocation(mProgramId, "uVignetteStrength")
         mRotate180Handle = GLES20.glGetUniformLocation(mProgramId, "uRotate180")
         mEisActiveHandle = GLES20.glGetUniformLocation(mProgramId, "uEisActive")
@@ -777,16 +813,20 @@ class CameraRenderer(private val listener: RendererListener, private val context
         // Apply aspect ratio to MVP matrix
         val mvpWithAspect = FloatArray(16)
         
+        // Does the incoming stream carry two eyes side by side (32:9-ish), or is it a normal single-lens camera?
+        val nativeRatio = if (mCameraHeight > 0) mCameraWidth.toFloat() / mCameraHeight else 1.777f
+        val dualInput = nativeRatio > 1.8f
+        // 2D mode crops to one eye only when the camera actually delivers a stereo pair
+        val crop2D = if (mMode == 0 && dualInput) m2DEye else 0
+
         // Calculate the effective aspect ratio we want to display
         val targetRatio = if (mAspectRatio > 0f) {
             mAspectRatio
         } else {
             // AUTO mode: Use native camera aspect ratio
-            val nativeRatio = if (mCameraHeight > 0) mCameraWidth.toFloat() / mCameraHeight else 1.777f
-            if (mMode == 2 && nativeRatio > 2.0f) {
-                // If in Anaglyph mode and the camera is ultra-wide (e.g. 32:9), 
-                // the combined output must be 16:9.
-                nativeRatio / 2.0f 
+            if ((mMode == 2 || (mMode == 0 && crop2D != 0)) && nativeRatio > 2.0f) {
+                // Anaglyph / single-eye 2D: the output is one eye, so 32:9 becomes 16:9.
+                nativeRatio / 2.0f
             } else {
                 nativeRatio
             }
@@ -844,6 +884,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         GLES20.glUniform1f(mParallaxHHandle, mParallaxH)
         GLES20.glUniform1f(mParallaxVHandle, mParallaxV)
         GLES20.glUniform1i(mSwapHandle, if (mSwapLeftRight) 1 else 0)
+        GLES20.glUniform1i(mCrop2DHandle, crop2D)
         GLES20.glUniform1f(mVignetteStrengthHandle, mVignetteStrength)
         GLES20.glUniform1i(mRotate180Handle, if (mRotate180) 1 else 0)
         GLES20.glUniform1i(mEisActiveHandle, if (mEisActive) 1 else 0)

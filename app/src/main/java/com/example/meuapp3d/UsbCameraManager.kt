@@ -28,6 +28,11 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     private var mUSBMonitor: USBMonitor? = null
     private var mUVCCamera: UVCCamera? = null
     private var mPreviewSurface: Surface? = null
+
+    // Human-readable log of the most recent open attempt, shown on screen if it fails
+    private var lastOpenInfo = "No camera open attempted yet."
+
+    fun getOpenDiagnostics(): String = lastOpenInfo
     
     // ...
 
@@ -51,39 +56,74 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
     }
 
     private fun openCamera(ctrlBlock: USBMonitor.UsbControlBlock) {
+        val camera = UVCCamera()
+        val sb = StringBuilder()
         try {
-            val camera = UVCCamera()
             camera.open(ctrlBlock)
 
-            try {
-                // ... (Resolution setting logic)
-                
-                // Try 3840x1080 explicitly first
-                try {
-                    camera.setPreviewSize(3840, 1080, mCurrentFrameFormat)
-                    currentWidth = 3840
-                    currentHeight = 1080
-                } catch (e: IllegalArgumentException) {
-                    // Fallback: try 1920x1080
+            val supported: List<com.serenegiant.usb.Size> = try {
+                camera.supportedSizeList ?: emptyList()
+            } catch (e: Exception) {
+                sb.append("supportedSizeList failed: ${e.message}\n")
+                emptyList()
+            }
+            sb.append("Supported sizes: ")
+            sb.append(
+                if (supported.isEmpty()) "(none reported)"
+                else supported.joinToString(", ") { "${it.width}x${it.height}" }
+            ).append("\n")
+
+            // Candidate order: the stereo modes this app was built around first, then every
+            // mode the camera actually advertises (largest first). This is what lets cameras
+            // that do not offer 3840x1080 or 1920x1080 still open.
+            val candidates = LinkedHashSet<Pair<Int, Int>>()
+            candidates.add(3840 to 1080)
+            candidates.add(2560 to 720)
+            candidates.add(1920 to 1080)
+            candidates.add(1600 to 600)
+            candidates.add(1280 to 480)
+            candidates.add(640 to 240)
+            supported.sortedByDescending { it.width.toLong() * it.height }.forEach {
+                candidates.add(it.width to it.height)
+            }
+            if (supported.isEmpty()) candidates.add(640 to 480)
+
+            // Try the selected stream format first, then the other one
+            val formats = LinkedHashSet<Int>()
+            formats.add(mCurrentFrameFormat)
+            formats.add(
+                if (mCurrentFrameFormat == UVCCamera.FRAME_FORMAT_MJPEG) UVCCamera.FRAME_FORMAT_YUYV
+                else UVCCamera.FRAME_FORMAT_MJPEG
+            )
+
+            var chosen: Pair<Int, Int>? = null
+            var chosenFormat = mCurrentFrameFormat
+            outer@ for (fmt in formats) {
+                val fmtName = if (fmt == UVCCamera.FRAME_FORMAT_MJPEG) "MJPEG" else "YUYV"
+                for (c in candidates) {
                     try {
-                        camera.setPreviewSize(1920, 1080, mCurrentFrameFormat)
-                        currentWidth = 1920
-                        currentHeight = 1080
-                    } catch (e2: IllegalArgumentException) {
-                        camera.setPreviewSize(UVCCamera.DEFAULT_PREVIEW_WIDTH, UVCCamera.DEFAULT_PREVIEW_HEIGHT, mCurrentFrameFormat)
-                        currentWidth = UVCCamera.DEFAULT_PREVIEW_WIDTH
-                        currentHeight = UVCCamera.DEFAULT_PREVIEW_HEIGHT
+                        camera.setPreviewSize(c.first, c.second, fmt)
+                        chosen = c
+                        chosenFormat = fmt
+                        break@outer
+                    } catch (e: Exception) {
+                        sb.append("  ${c.first}x${c.second} $fmtName rejected: ${e.message}\n")
                     }
                 }
-            } catch (e: Exception) {
-                 Log.e(TAG, "Error setting preview size", e)
-                 camera.setPreviewSize(UVCCamera.DEFAULT_PREVIEW_WIDTH, UVCCamera.DEFAULT_PREVIEW_HEIGHT, mCurrentFrameFormat)
-                 currentWidth = UVCCamera.DEFAULT_PREVIEW_WIDTH
-                 currentHeight = UVCCamera.DEFAULT_PREVIEW_HEIGHT
             }
-            
-            // ...
-            
+
+            if (chosen == null) {
+                lastOpenInfo = sb.toString() + "No advertised mode could be started.\n"
+                try { camera.destroy() } catch (_: Exception) {}
+                listener.onCameraError("Camera opened, but none of its video modes could be started.\n\n$lastOpenInfo")
+                return
+            }
+
+            currentWidth = chosen.first
+            currentHeight = chosen.second
+            mCurrentFrameFormat = chosenFormat
+            sb.append("Chosen: ${currentWidth}x${currentHeight} ${if (chosenFormat == UVCCamera.FRAME_FORMAT_MJPEG) "MJPEG" else "YUYV"}\n")
+
             if (mPreviewSurface != null) {
                 Log.d(TAG, "Starting preview on surface: $mPreviewSurface")
                 camera.setPreviewDisplay(mPreviewSurface)
@@ -93,6 +133,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
                 Log.w(TAG, "Preview Surface is NULL, delaying preview start until surface is set.")
             }
             mUVCCamera = camera
+            lastOpenInfo = sb.toString()
             Log.d(TAG, "Camera opened successfully. Resolutions: ${camera.supportedSize}")
             
             // Force a factory reset of the native camera parameters,
@@ -103,7 +144,10 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
             listener.onCameraConnected(currentWidth, currentHeight)
             
         } catch (e: Exception) {
-            // ...
+            Log.e(TAG, "Failed to open camera", e)
+            lastOpenInfo = sb.toString() + "Open failed: ${e.message}\n"
+            try { camera.destroy() } catch (_: Exception) {}
+            listener.onCameraError("Could not open camera: ${e.message}\n\n$lastOpenInfo")
         }
     }
 
