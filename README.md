@@ -27,5 +27,39 @@ performance improvements, and suggest new features!
 app (whether by adding features or editing the code), **you must mention and give proper
 credit to the original author `@niclouapps`** alongside your own name or team.
 
+## Changes in this fork (beyond the English translation)
+
+### 2D single-lens mode
+The original 2D mode was a raw pass-through of the whole frame, which shows a squeezed
+stereo pair on a 32:9 camera. With 3D off, the preview now crops to one eye (left by
+default, switchable under Advanced Settings -> 2D Lens) and scales it back to normal
+aspect. A camera that already delivers 16:9 is passed through untouched. Photos and video
+in 2D mode save a normal single frame instead of a side-by-side double image.
+
+### Preview was black: GLSL float suffixes
+The fragment shader used Java-style float literals (`1.0f`, `2.0f`, `0.01f`) inside the
+auto-crop block. GLSL ES rejects those, so the shader failed to compile with
+`Undeclared variable 'f'` and nothing was drawn. Fixed to plain GLSL floats. This affected
+the original app as well.
+
+### Preview was black: Android camera sensor-privacy toggle
+On Android 13+ `UsbUserPermissionManager.hasPermission()` refuses access to any UVC device
+that reports video capture while the system CAMERA sensor-privacy toggle is on - even
+after the user accepts the USB permission dialog. `UsbManager.hasPermission()` stays
+false and `USBMonitor.openDevice()` throws
+`SecurityException: User has not given <uid>/<package> permission to access device ...` on
+`UsbDevice.getSerialNumber()`.
+Turn the camera (and microphone, for devices with audio capture) privacy toggle OFF and the
+same action works. The app now says this in its error dialog.
+
+### Diagnostics and error reporting
+- `Diag.kt` writes a log to the app's private `files/diag.txt`
+  (`adb shell run-as com.example.meuapp3d cat files/diag.txt`), because app log lines were
+  not appearing in logcat at all.
+- The empty `catch (Exception) { }` in `UsbCameraManager.openCamera()` is gone; every
+  failure path now reports what happened.
+- `connectToDevice()` polls `hasPermission()` for a moment before giving up and retries
+  `openDevice()` once, since the broadcast can arrive before the permission is readable.
+
 ## License
 Distributed under the MIT License with an Attribution Clause. See `LICENSE` for details.
