@@ -122,3 +122,16 @@ compile, and the UI state persists, but there is no frame being drawn.
 - **Self timer / EV slider** — shutter timing and exposure steps against a real frame.
 - **EIS + rotated-camera interplay** — 180° rotate, EIS offsets and parallax fine slider
   all compound in `drawFrame`; verify none of them fight the crop window.
+
+## 5. Idea parking lot
+
+- **Fake 3D from one lens** (Tom, 2027-01-01): synthesise a stereo pair from a single
+  camera frame entirely in-app — depth from a monocular cue (focus/defocus gradient,
+  horizon line, or a cheap depth-net if a model is ever bundled) plus a horizontal
+  warp: left eye = image shifted one way, right eye = shifted the other, disoccluded
+  edges filled by a second sample along the warp. Needs: a depth estimate stage before
+  the stereo mix, an "Synthetic 3D" entry in the Mode dialog that is available for
+  single-lens sources (phone lens and mono USB camera), and a depth strength slider
+  reusing the parallax panel. Preview-cost friendly version: warp only, no depth net —
+  a fixed "pop-out" ramp (near at the bottom, far at the top) already looks like the
+  old 2D-to-3D TV conversions.

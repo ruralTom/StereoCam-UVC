@@ -314,19 +314,25 @@ class PhoneCameraManager(private val context: Context, private val listener: Lis
     }
 
     // The camera's SurfaceTexture transform matrix is applied by the renderer (the buffer
-    // arrives transposed: 90 degrees plus the GL row-order flip). Measured on the Pixel 7
-    // Pro, the (sensor - display) model then lands a quarter turn clockwise of upright, so
-    // the shader corrects one more quarter turn the other way.
-    // The front sensor's orientation (270 here, against 90 on the rear) already carries the
-    // facing difference, so the same subtraction serves both lenses; the "+ display" form
-    // the Camera2 samples use came out 180 degrees off on the front camera.
+    // arrives transposed: 90 degrees plus the GL row-order flip), so a fixed quarter turn
+    // is added on top of the Camera2 orientation model.
+    //
+    // Rear lenses follow the Camera2 sample formula, sensor minus display rotation. The
+    // front lens is mirrored, which reverses the apparent direction of rotation, so its
+    // display term is added instead - exactly like the Camera2 samples do for the front
+    // camera. Measured on the Pixel 7 Pro: front at display 90 -> 270, display 0 -> 180;
+    // rear at display 90 -> 90, display 0 -> 180.
     private fun rotationFor(sensorOrientation: Int, displayDeg: Int, front: Boolean): Int {
-        val base = (sensorOrientation - displayDeg + 360) % 360
-        return (base + PHONE_ROTATION_OFFSET) % 360
+        return if (front) {
+            (sensorOrientation + displayDeg + PHONE_FRONT_OFFSET) % 360
+        } else {
+            (sensorOrientation - displayDeg + PHONE_REAR_OFFSET + 360) % 360
+        }
     }
 
     private companion object {
-        const val PHONE_ROTATION_OFFSET = 90
+        const val PHONE_REAR_OFFSET = 90
+        const val PHONE_FRONT_OFFSET = 270
     }
 
     private fun createSession(

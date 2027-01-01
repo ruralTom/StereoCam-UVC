@@ -37,7 +37,8 @@ class SettingsListAdapter(
         val title: String,
         val summary: String? = null,
         val actionId: Int = -1,
-        val checked: Boolean = false
+        val checked: Boolean = false,
+        val enabled: Boolean = true
     )
 
     private var rows: List<Row> = emptyList()
@@ -51,7 +52,8 @@ class SettingsListAdapter(
     override fun getItem(position: Int): Any = rows[position]
     override fun getItemId(position: Int): Long = position.toLong()
     override fun areAllItemsEnabled(): Boolean = false
-    override fun isEnabled(position: Int): Boolean = rows[position].kind != KIND_HEADER
+    override fun isEnabled(position: Int): Boolean =
+        rows[position].kind != KIND_HEADER && rows[position].enabled
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
         val row = rows[position]
@@ -88,25 +90,37 @@ class SettingsListAdapter(
         // Detach before setting state so recycling never fires a stale callback
         toggle.setOnCheckedChangeListener(null)
 
+        // A row that has nothing to act on right now is dimmed instead of removed,
+        // so the setting stays where the user expects it.
+        val dim = if (row.enabled) 1f else 0.38f
+        title.alpha = dim
+        summary.alpha = dim
+        chevron.alpha = dim
+        toggle.alpha = dim
+
         when (row.kind) {
             KIND_SWITCH -> {
                 toggle.visibility = View.VISIBLE
                 chevron.visibility = View.GONE
                 toggle.isChecked = row.checked
-                toggle.setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked != row.checked) onAction(row.actionId)
+                if (row.enabled) {
+                    toggle.setOnCheckedChangeListener { _, isChecked ->
+                        if (isChecked != row.checked) onAction(row.actionId)
+                    }
+                    view.setOnClickListener { toggle.toggle() }
+                } else {
+                    view.setOnClickListener(null)
                 }
-                view.setOnClickListener { toggle.toggle() }
             }
             KIND_DIALOG -> {
                 toggle.visibility = View.GONE
                 chevron.visibility = View.VISIBLE
-                view.setOnClickListener { onAction(row.actionId) }
+                view.setOnClickListener { if (row.enabled) onAction(row.actionId) }
             }
             else -> {
                 toggle.visibility = View.GONE
                 chevron.visibility = View.GONE
-                view.setOnClickListener { onAction(row.actionId) }
+                view.setOnClickListener { if (row.enabled) onAction(row.actionId) }
             }
         }
         return view

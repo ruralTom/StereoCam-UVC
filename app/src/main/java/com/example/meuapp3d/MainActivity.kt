@@ -36,6 +36,12 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     private var phoneCameraActive = false // the live stream comes from a phone camera
     private var phoneFallbackActive = false // ...and it was opened automatically
     private var activePhoneSource: PhoneCameraManager.Source? = null
+    // The stream we want on screen right now, so it can be reopened when the app
+    // comes back to the foreground (Android revokes camera access in the background).
+    private var phoneWantedKey: String? = null
+    private var phoneWantedFallback = false
+    private var inForeground = false
+    private var selfieMirror = true // mirror the front camera preview, like a selfie camera
 
     private val REQUIRED_PERMISSIONS = mutableListOf(
         Manifest.permission.CAMERA,
@@ -214,6 +220,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
         cameraSourcePref = prefs.getString("camera_source", "usb") ?: "usb"
         fallbackToPhone = prefs.getBoolean("fallback_phone", true)
+        selfieMirror = prefs.getBoolean("selfie_mirror", true)
 
         mPhoneCamera = PhoneCameraManager(this, object : PhoneCameraManager.Listener {
             override fun onPhoneCameraConnected(
@@ -231,6 +238,10 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             }
 
             override fun onPhoneCameraError(error: String) {
+                // The system disconnects the camera when the app is backgrounded; that is
+                // not something to shout about, it just gets reopened on the way back in.
+                Diag.log("phone", "error while inForeground=$inForeground: $error")
+                if (!inForeground) return
                 runOnUiThread { onCameraError("Phone camera: $error") }
             }
         })
@@ -362,29 +373,15 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         txtRecordTimer = findViewById(R.id.txtRecordTimer)
         progressCapture = findViewById(R.id.progressCapture)
         progressRecord = findViewById(R.id.progressRecord)
-        btnSelectDevice.setOnClickListener {
-            val devices = mCameraManager.getUsbDeviceList()
-            if (devices.isEmpty()) {
-                showCustomToast("No USB device found")
-                return@setOnClickListener
-            }
-            
-            val deviceNames = devices.map { "${it.deviceName} (${it.vendorId}:${it.productId})" }.toTypedArray()
-            android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                .setTitle("Select Camera")
-                .setItems(deviceNames) { _, which ->
-                    val device = devices[which]
-                    // Picking a USB device makes the USB camera the active source
-                    switchToUsbSourceFromPicker()
-                    mCameraManager.connectDevice(device)
-                    showCustomToast("Connecting to ${device.deviceName}...")
-                }
-                .show()
-        }
+        btnSelectDevice.setOnClickListener { showSourcePicker() }
 
 
         findViewById<android.widget.ImageButton>(R.id.btnAdvancedSettings).setOnClickListener {
             showAdvancedSettingsDialog()
+        }
+
+        findViewById<android.view.View>(R.id.btnSelfieMirror)?.setOnClickListener {
+            toggleSelfieMirror()
         }
 
         findViewById<android.view.View>(R.id.btnOpenGallery).setOnClickListener {
@@ -473,10 +470,76 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         findViewById<GridOverlayView>(R.id.gridOverlay).mode = gridMode
     }
 
+    // The "+" button lists everything that can feed the preview: a plugged-in USB
+    // camera comes first, then the phone's own lenses.
+    private fun showSourcePicker() {
+        val usbDevices = try {
+            if (::mCameraManager.isInitialized) mCameraManager.getUsbDeviceList() else emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val phoneList = phoneSources()
+        if (usbDevices.isEmpty() && phoneList.isEmpty()) {
+            showCustomToast("No cameras found")
+            return
+        }
+
+        val labels = ArrayList<String>(usbDevices.size + phoneList.size)
+        usbDevices.forEach { labels.add("USB camera \u00b7 ${it.deviceName} (${it.vendorId}:${it.productId})") }
+        phoneList.forEach { labels.add("Phone \u00b7 ${it.label}") }
+
+        var current = android.widget.ListView.INVALID_POSITION
+        if (phoneCameraActive) {
+            val key = activePhoneSource?.key
+            val idx = phoneList.indexOfFirst { it.key == key }
+            if (idx >= 0) current = usbDevices.size + idx
+        } else if (cameraSourcePref.startsWith("phone:")) {
+            val idx = phoneList.indexOfFirst { it.key == cameraSourcePref }
+            if (idx >= 0) current = usbDevices.size + idx
+        } else if (::mCameraManager.isInitialized && mCameraManager.isCameraConnected()) {
+            val id = mCameraManager.getCameraIdentifier()
+            val idx = usbDevices.indexOfFirst { "${it.vendorId}_${it.productId}" == id }
+            if (idx >= 0) current = idx
+        }
+
+        val builder = android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
+            .setTitle("Select Camera")
+            .setNegativeButton("Cancel", null)
+        if (current >= 0) {
+            builder.setSingleChoiceItems(labels.toTypedArray(), current) { dlg, which ->
+                dlg.dismiss()
+                pickSource(which, usbDevices, phoneList)
+            }
+        } else {
+            builder.setItems(labels.toTypedArray()) { dlg, which ->
+                dlg.dismiss()
+                pickSource(which, usbDevices, phoneList)
+            }
+        }
+        builder.show()
+    }
+
+    private fun pickSource(
+        which: Int,
+        usbDevices: List<UsbDevice>,
+        phoneList: List<PhoneCameraManager.Source>
+    ) {
+        if (which < usbDevices.size) {
+            val device = usbDevices[which]
+            // Picking a USB device makes the USB camera the active source
+            switchToUsbSourceFromPicker()
+            mCameraManager.connectDevice(device)
+            showCustomToast("Connecting to ${device.deviceName}...")
+        } else {
+            val idx = which - usbDevices.size
+            if (idx in phoneList.indices) selectCameraSource(phoneList[idx].key)
+        }
+    }
+
     // ---- 2D / 3D mode split -------------------------------------------------
 
-    private fun enter3DMode(isAnaglyph: Boolean, persist: Boolean = true) {
-        if (phoneCameraActive) {
+    private fun enter3DMode(isAnaglyph: Boolean, persist: Boolean = true, force: Boolean = false) {
+        if (!force && (phoneCameraActive || !stereoCapable())) {
             showCustomToast("3D needs the USB stereo camera")
             return
         }
@@ -514,6 +577,15 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     }
 
     // Shows/hides the controls that only make sense in one of the two modes.
+
+    // 3D needs two lenses side by side in the stream: the USB stereo camera delivers a
+    // pair wider than 1.8:1. The phone's own cameras are single lenses, one at a time.
+    private fun stereoCapable(): Boolean {
+        if (phoneCameraActive) return false
+        if (!::mCameraManager.isInitialized || !mCameraManager.isCameraConnected()) return false
+        return currentHeight > 0 && currentWidth.toFloat() / currentHeight.toFloat() > 1.8f
+    }
+
     private fun modeLabel(): String = when {
         isAnaglyph3D -> "3D Anaglyph"
         is3DActive -> "3D SBS"
@@ -564,6 +636,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             return
         }
         phoneFallbackActive = fallback
+        // Remembered so the stream can be reopened when the app returns to the front
+        phoneWantedKey = chosen.key
+        phoneWantedFallback = fallback
         mCameraManager.setPreviewSurface(null)
         mCameraRenderer.setColorGrade(colorGrade)
         mPhoneCamera.open(chosen, surface) { w, h -> mCameraRenderer.setInputBufferSize(w, h) }
@@ -581,7 +656,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         currentHeight = height
         mCameraRenderer.setInputRotation(rotationDeg)
         // Front preview mirrors like the stock camera app; the rear lenses stay as shot.
-        mCameraRenderer.setInputMirror(source.front)
+        mCameraRenderer.setInputMirror(source.front && selfieMirror)
         mCameraRenderer.setCameraSize(width, height)
         mCameraRenderer.setColorGrade(colorGrade)
         if (was3D) {
@@ -592,6 +667,27 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         val suffix = if (was3D) " (single lens \u2014 2D mode)" else ""
         showCustomToast("$prefix ${source.label}$suffix")
         refreshSettingsRows()
+    }
+
+    // On-screen selfie mirror button: only while the front phone camera is on screen.
+    private fun updateMirrorButton() {
+        val btn = findViewById<android.view.View>(R.id.btnSelfieMirror) ?: return
+        val show = phoneCameraActive && activePhoneSource?.front == true
+        btn.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+        btn.alpha = if (selfieMirror) 1f else 0.42f
+        btn.isSelected = selfieMirror
+    }
+
+    private fun toggleSelfieMirror() {
+        selfieMirror = !selfieMirror
+        getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+            .putBoolean("selfie_mirror", selfieMirror)
+            .apply()
+        if (phoneCameraActive && activePhoneSource?.front == true) {
+            mCameraRenderer.setInputMirror(selfieMirror)
+            showCustomToast(if (selfieMirror) "Selfie mirror: on" else "Selfie mirror: off")
+        }
+        updateMirrorButton()
     }
 
     // The activity is not recreated on rotation (configChanges in the manifest), and
@@ -653,6 +749,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         phoneFallbackActive = false
         phoneCameraActive = false
         activePhoneSource = null
+        phoneWantedKey = null
         if (::mPhoneCamera.isInitialized) mPhoneCamera.close()
         mCameraRenderer.setInputRotation(0)
         refreshSettingsRows()
@@ -667,6 +764,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             phoneFallbackActive = false
             phoneCameraActive = false
             activePhoneSource = null
+            phoneWantedKey = null
             if (::mPhoneCamera.isInitialized) mPhoneCamera.close()
             mCameraRenderer.setInputRotation(0)
             inputSurface?.let { mCameraManager.setPreviewSurface(it) }
@@ -719,6 +817,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             phoneFallbackActive = false
             phoneCameraActive = false
             activePhoneSource = null
+            phoneWantedKey = null
             if (::mPhoneCamera.isInitialized) mPhoneCamera.close()
             mCameraRenderer.setInputRotation(0)
             mCameraRenderer.setInputMirror(false)
@@ -751,13 +850,17 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     private fun refreshSettingsRows() {
         settingsAdapter?.submit(buildSettingRows())
+        updateMirrorButton()
     }
 
     private fun settingHeader(label: String) =
         SettingsListAdapter.Row(SettingsListAdapter.KIND_HEADER, label)
 
-    private fun settingDialog(title: String, summary: String?, actionId: Int) =
-        SettingsListAdapter.Row(SettingsListAdapter.KIND_DIALOG, title, summary, actionId)
+    private fun settingDialog(
+        title: String, summary: String?, actionId: Int, enabled: Boolean = true
+    ) = SettingsListAdapter.Row(
+        SettingsListAdapter.KIND_DIALOG, title, summary, actionId, enabled = enabled
+    )
 
     private fun settingAction(title: String, summary: String?, actionId: Int) =
         SettingsListAdapter.Row(SettingsListAdapter.KIND_ACTION, title, summary, actionId)
@@ -793,7 +896,17 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 )
             )
         }
-        rows.add(settingDialog("Mode", modeLabel(), 16))
+        // 3D needs two lenses on one stream (the USB stereo camera). With anything else
+        // on screen the row is dimmed, and it comes back on the last 3D choice used.
+        if (stereoCapable()) {
+            rows.add(settingDialog("Mode", modeLabel(), 16))
+        } else {
+            rows.add(
+                settingDialog(
+                    "Mode", "Needs the USB stereo camera", 16, enabled = false
+                )
+            )
+        }
         if (!phoneCameraActive) {
             rows.add(settingDialog("Resolution", "${currentWidth} \u00d7 ${currentHeight}", 0))
             rows.add(settingDialog("Frame rate", "$currentFps fps", 1))
@@ -826,7 +939,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     private fun handleSettingAction(actionId: Int) {
         when (actionId) {
-            16 -> showModeDialog()
+            16 -> if (stereoCapable()) showModeDialog() else showCustomToast("3D needs the USB stereo camera")
             17 -> showGridDialog()
             18 -> showCameraSourceDialog()
             19 -> togglePhoneFallback()
@@ -961,19 +1074,43 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     }
 
     private fun saveMode() {
-        getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+        val edit = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
             .putBoolean("mode_3d", is3DActive)
-            .putBoolean("mode_anaglyph", isAnaglyph3D)
-            .apply()
+            .putBoolean("mode_anaglyph", is3DActive && isAnaglyph3D)
+        // Remember which 3D option was picked even after dropping back to 2D, so a
+        // stereo camera coming back feels like it did last time (SBS if never chosen).
+        if (is3DActive) edit.putBoolean("last_3d_anaglyph", isAnaglyph3D)
+        edit.apply()
     }
 
     private fun applyPersistedMode() {
         val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
         if (prefs.getBoolean("mode_3d", false)) {
-            enter3DMode(prefs.getBoolean("mode_anaglyph", false), persist = false)
+            enter3DMode(
+                prefs.getBoolean("last_3d_anaglyph", prefs.getBoolean("mode_anaglyph", false)),
+                persist = false, force = true
+            )
         } else {
             enter2DMode(persist = false)
         }
+    }
+
+    // A camera just came online: turn 3D back on only if this source can do it and the
+    // last time a 3D mode was in use; a single-lens stream gets 2D.
+    private fun restoreModeForCamera() {
+        val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
+        if (stereoCapable()) {
+            if (prefs.getBoolean("mode_3d", false)) {
+                val anaglyph = prefs.getBoolean("last_3d_anaglyph", prefs.getBoolean("mode_anaglyph", false))
+                if (!is3DActive || isAnaglyph3D != anaglyph) {
+                    enter3DMode(anaglyph, persist = false, force = true)
+                }
+            }
+        } else if (is3DActive) {
+            // One lens cannot produce a stereo pair
+            enter2DMode(persist = false)
+        }
+        refreshSettingsRows()
     }
 
     private fun checkAndClosePanels(rawX: Float, rawY: Float): Boolean {
@@ -1133,10 +1270,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     }
     
 
+    // Is anything actually feeding the preview right now: the USB camera or a phone lens.
+    private fun anyCameraLive(): Boolean =
+        (::mCameraManager.isInitialized && mCameraManager.isCameraConnected()) || phoneCameraActive
+
     private fun setupMediaActions() {
         btnPhoto.setOnClickListener {
             if (allPermissionsGranted()) {
-                if (!::mCameraManager.isInitialized || !mCameraManager.isCameraConnected()) {
+                if (!anyCameraLive()) {
                     showCustomToast("Connect a camera first")
                     return@setOnClickListener
                 }
@@ -1178,9 +1319,9 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     mCurrentVideoFile = null
                 } else {
                     // START
-                    if (!::mCameraManager.isInitialized || !mCameraManager.isCameraConnected()) {
-                         showCustomToast("Connect a camera first")
-                         return@setOnClickListener
+                    if (!anyCameraLive()) {
+                        showCustomToast("Connect a camera first")
+                        return@setOnClickListener
                     }
                     
                     val file = getOutputMediaFile(MEDIA_TYPE_VIDEO)
@@ -1393,13 +1534,21 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     override fun onResume() {
         super.onResume()
+        inForeground = true
         hideSystemUI()
         registerReceiver(batteryReceiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
         gyroSensor?.let { sensorManager?.registerListener(gyroListener, it, android.hardware.SensorManager.SENSOR_DELAY_GAME) }
+        // The phone stream is closed in onStop (the OS takes camera access away from
+        // background apps anyway), so bring back what was on screen.
+        val key = phoneWantedKey
+        if (!phoneCameraActive && key != null && inputSurface != null) {
+            openPhoneSource(key, fallback = phoneWantedFallback)
+        }
     }
     
     override fun onPause() {
         super.onPause()
+        inForeground = false
         unregisterReceiver(batteryReceiver)
         sensorManager?.unregisterListener(gyroListener)
     }
@@ -2203,6 +2352,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     override fun onStart() {
         super.onStart()
+        inForeground = true
         if (::mCameraManager.isInitialized) {
             mCameraManager.register()
         }
@@ -2211,6 +2361,15 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     override fun onStop() {
         if (::mCameraManager.isInitialized) {
             mCameraManager.unregister()
+        }
+        // Release the phone camera rather than letting the system rip it away in the
+        // background: that is what surfaced "disabled by the device policy (code 3)".
+        // phoneWantedKey stays set so onResume can hand it back to the same lens.
+        if (phoneCameraActive || activePhoneSource != null) {
+            if (::mPhoneCamera.isInitialized) mPhoneCamera.close()
+            phoneCameraActive = false
+            activePhoneSource = null
+            refreshSettingsRows()
         }
         super.onStop()
     }
@@ -2281,6 +2440,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         phoneCameraActive = false
         phoneFallbackActive = false
         activePhoneSource = null
+        phoneWantedKey = null
         if (::mPhoneCamera.isInitialized) mPhoneCamera.close()
         mCameraRenderer.setInputRotation(0)
         mCurrentCameraId = mCameraManager.getCameraIdentifier()
@@ -2296,6 +2456,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         // Load persistent settings for this camera
         loadCameraSettings()
         mCameraRenderer.setColorGrade(colorGrade)
+        // A stereo pair lights 3D back up; a single-lens stream drops to 2D
+        restoreModeForCamera()
         armFrameWatchdog(0)
     }
 

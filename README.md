@@ -75,12 +75,35 @@ logical camera with physical sub-cameras the lenses are enumerated through
 
 The choice persists (`camera_source`, default `usb`). While a phone camera is live the
 UVC-only rows (Resolution, Frame rate, Stream format) are hidden, and the 3D modes stay
-USB-only: picking one shows "3D needs the USB stereo camera". A phone stream is fed into
+USB-only: the Mode row is dimmed out with "Needs the USB stereo camera", and the last 3D
+option used (side-by-side or anaglyph, side-by-side if never chosen) comes back on its own
+when a stereo camera is connected again. A phone stream is fed into
 the same Surface the UVC camera uses, so the GL pipeline is unchanged; the renderer only
 gained an input rotation (`uInputRotation`, quarter-turns clocked the way
 `SENSOR_ORIENTATION` is defined) plus a mirror flag for the front camera's selfie preview.
 Orientation is recomputed when the display rotates (the activity handles rotation itself,
 so the app also listens for display changes).
+
+The rotation model is the Camera2 one, plus a fixed quarter turn for the SurfaceTexture
+transform the shader does not otherwise compensate: rear lenses use `sensor - display`,
+the mirrored front lens uses `sensor + display` (mirroring reverses the apparent direction
+of rotation) with its own offset. Measured on the Pixel 7 Pro: rear 90/display 90 -> 90,
+rear/display 0 -> 180, front/display 90 -> 270, front/display 0 -> 180.
+
+**Selfie mirror, on screen:** while the front lens is live a mirror button sits in the top
+right corner. Tapping it flips the preview left/right (and the saved photo/video with it),
+persists as `selfie_mirror` (default on), and dims when mirroring is off. The rear lenses
+never mirror.
+
+**Background and foreground:** the phone stream is closed in `onStop` and reopened on the
+way back in. Android revokes camera access from backgrounded apps and reports it as
+`ERROR_CAMERA_DISABLED` (code 3), which used to land as a "disabled by the device policy"
+dialog on return; that error is now only logged while the activity is in the background,
+and the lens that was live is handed back in `onResume`.
+
+**The + button:** the top-left source picker lists what can feed the preview - any
+plugged-in USB camera first (the live one is ticked), then the phone's lenses. It no
+longer stops at "No USB device found" when the USB box is unplugged.
 
 **Fallback to the phone:** Advanced Settings -> Phone fallback (default on) uses the main
 rear camera whenever the USB source is selected and nothing is attached - at launch, when
@@ -88,6 +111,14 @@ the UVC device detaches, or when the toggle is switched on. A toast names the ca
 fell back to ("No USB camera — using Rear wide · 24 mm"), the Camera source row shows
 "(fallback)" next to the label, and switching the toggle off drops the phone stream and
 waits for the USB device again.
+
+### Where the fixes landed (2027-01-01)
+
+- Phone camera: rotation formula split by facing, aspect reported in display axes.
+- Self mirror button, phone lenses in the + picker, phone lens allowed to take photos and
+  record video without the "Connect a camera first" toast.
+- Mode row dimmed when the source cannot do 3D (no camera, phone lens, mono USB camera).
+- Background/foreground lifecycle for the phone camera.
 
 ### Composition grid follows the picture
 The grid overlay used to be laid out against the whole view, so with any aspect other than

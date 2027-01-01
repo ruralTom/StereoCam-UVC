@@ -58,6 +58,22 @@
         app:layout_constraintTop_toTopOf="parent"
         android:layout_marginEnd="8dp"/>
 
+    <ImageButton
+        android:id="@+id/btnSelfieMirror"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="16dp"
+        android:src="@drawable/ic_flip_mirror"
+        android:scaleType="centerInside"
+        android:padding="10dp"
+        android:contentDescription="Mirror selfie preview"
+        android:background="@drawable/bg_glass_pill"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        tools:visibility="visible"/>
+
     <LinearLayout
         android:id="@+id/layBatteryLevel"
         android:layout_width="wrap_content"
