@@ -147,6 +147,14 @@ Recorded verbatim-ish at 02:49 from Tom after a session with the phone camera bu
    path is toggling views it shouldn't (the gallery button `btnOpenGallery` is probably
    being hidden by the same code that hides the 3D-only controls, or by a panel that sets
    HUD visibility).
+
+   Found it while writing this down: `showCameraSettingsPanel()` hides
+   `btnOpenGallery` before the settings menu opens, and it is only put back inside
+   `btnCameraControls`'s "close the panel" branch. Going from the settings menu into
+   `panel_menu_color` -> `showColorPanel()` (or `showCameraAdjustmentPanel`) skips that
+   branch, so the gallery button stays GONE until you leave through the camera-controls
+   button. Fix: restore the HUD from `dismissColorPanel()` / the adjustment panel's close,
+   or better, one `syncHudVisibility()` helper both panels and the menu call.
 2. **Filter / image adjustment panel covers the whole screen.** You can't see what the look
    does while you're picking it. Wants it as a side sheet or bottom strip so the preview
    stays visible behind/above it while adjusting. (Design: preview pinned to one side, panel
