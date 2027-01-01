@@ -25,26 +25,36 @@ Three rules that follow from that:
 - **Plain labels.** "Composition grid", not "Grid (thirds/golden)". The current value is
   shown as a summary line, never folded into the title.
 
-## 2. Theme roles
+## 2. Theme roles and tokens
 
 The app is deliberately monochrome dark so the preview's colour is the only colour on
-screen. These are the roles used by the Advanced Settings dialog and anything else in
-`MonochromaticDialogTheme`:
+screen. Every colour used by layouts, themes and selectors is a named resource in
+`app/src/main/res/values/colors.xml` — no raw hex in a layout. These are the roles:
 
-| Role | Value | Used for |
-|---|---|---|
-| Surface | `#121212` | dialog background |
-| On surface | `#FFFFFF` | row titles, dialog title, button text |
-| On surface variant | `#B3FFFFFF` | value summaries, section headers |
-| Outline / chevron | `#99FFFFFF` | trailing `›` affordance |
-| Dim | `0.8` | background dim behind dialogs |
-| Switch track (off) | `#4F4F4F` | toggle track, unchecked |
-| Switch track (on) | `#8C8C8C` | toggle track, checked |
-| Switch thumb (off) | `#B3B3B3` | toggle thumb, unchecked |
-| Switch thumb (on) | `#FFFFFF` | toggle thumb, checked |
+| Role | Token (`@color/…`) | Value | Used for |
+|---|---|---|---|
+| Dialog surface | `surface_dialog` | `#121212` | dialog background |
+| On surface | `on_surface` | `#FFFFFF` | row titles, dialog title, button text |
+| On surface secondary | `on_surface_secondary` | `#B3FFFFFF` | value summaries, readouts, quiet HUD text (~9:1) |
+| On surface muted | `on_surface_muted` | `#99FFFFFF` | section headers, trailing `›` affordance (~7:1) |
+| On surface disabled | `on_surface_disabled` | `#9E9E9E` | hints / unavailable labels |
+| Accent | `accent` | `#FF4081` | checkbox & radio tint |
+| Capture red | `capture_red` | `#FF0000` | recording indicator |
+| Scrim | `scrim` | `#99000000` | modal backdrop |
+| Switch track (off) | `switch_track_off` | `#666666` | toggle track, unchecked (3.2:1 on surface) |
+| Switch track (on) | `switch_track_on` | `#8C8C8C` | toggle track, checked |
+| Switch thumb (off) | `switch_thumb_off` | `#B3B3B3` | toggle thumb, unchecked |
+| Switch thumb (on) | `switch_thumb_on` | `#FFFFFF` | toggle thumb, checked |
 
-Type scale in the dialog: title 16sp (viewfinder overlay titles ~18sp), row title 16sp,
-row summary 13sp, section header 12sp uppercase with 0.06 letter spacing, chevron 22sp.
+Background dim is a theme value, not a colour: `0.8` in `MonochromaticDialogTheme`.
+
+Two things to know when adding a colour:
+
+- If it is text on a dark surface, pick a role above rather than inventing a new grey.
+  `#BDBDBD` and `#AAAAAA` were folded into `on_surface_secondary` on 2026-12-31
+  because compositing `#B3FFFFFF` over `#121212` lands within a few levels of them.
+- If it is not text (track, outline, divider), the WCAG 1.4.11 non-text floor of 3:1
+  against `surface_dialog` is the bar. The off switch track is set to clear it.
 
 Spacing: rows are at least 56dp tall, 24dp start / 20dp end padding, 8dp vertical
 padding; the summary sits 2dp under its title.
@@ -110,10 +120,10 @@ Rules:
 
 - Touch targets: rows are 56dp minimum; the `CLOSE` button is the platform dialog
   button (48dp+).
-- Contrast: body text `#FFFFFF` on `#121212` (~17:1); summaries `#B3FFFFFF` (~11:1);
-  chevrons and headers `#99FFFFFF` (~6:1). Switch track/thumb were lifted from the
+- Contrast: body text `#FFFFFF` on `#121212` (~17:1); summaries `#B3FFFFFF` (~9:1);
+  chevrons and headers `#99FFFFFF` (~7:1). Switch track/thumb were lifted from the
   default dark-on-dark styling after a screenshotted review showed the off track at
-  roughly 1.5:1 against the surface.
+  roughly 1.5:1 against the surface; the off track token now measures 3.2:1.
 - State is never colour-only: switches move their thumb and keep their checked state;
   selection uses a radio dot; the chevron says "opens something" in shape, not colour.
 - Every icon-only button keeps a `contentDescription` (e.g. `Advanced Settings`).
@@ -131,12 +141,16 @@ where the panel came from.
 | Task clarity | 2 | rows say what they do; summaries give the value without opening |
 | Information hierarchy | 2 | four sections, capture first |
 | Component semantics | 2 | chevron = opens, switch = toggles, plain = runs once |
-| Token discipline | 1 | colours are literals in the layout/theme; a real token file is future work |
+| Token discipline | 2 | colours are `@color/…` tokens in colors.xml; none left as hex in layouts or themes |
 | Adaptive behavior | 1 | landscape-only phone layout; dialog scrolls, no tablet tuning |
 | States & feedback | 2 | toggles apply live; parent summaries refresh after sub-dialogs |
 | Accessibility | 1 | contrast and targets checked; no formal TalkBack pass yet |
 | Expressive restraint | 2 | monochrome, no decoration |
 
 No `0` in component semantics, states, or accessibility, so the screen is releasable.
-Known follow-up: move the repeated `#FFFFFF`/`#B3FFFFFF`/`#99FFFFFF` literals into
-`colors.xml` / theme attributes the next time the dialog theme is touched.
+Token cleanup done the same night: the repeated `#FFFFFF`/`#B3FFFFFF`/`#99FFFFFF` literals
+(plus the `#BDBDBD`, `#AAAAAA`, `#9E9E9E`, `#FF4081`, `#121212` and switch colours used by
+the older layouts) moved into `colors.xml`; `switch_track_off` was raised to `#666666`
+to clear 3:1 against the dialog surface. Remaining: colour literals in `MainActivity.kt`
+(`setTextColor(0xFF…)`, `parseColor("#…")`) are still hardcoded in code — worth the same
+treatment if the viewfinder overlays get touched.

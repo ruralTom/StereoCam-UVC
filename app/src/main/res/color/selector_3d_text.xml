@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Checked state (Active) -->
-    <item android:state_checked="true" android:color="#000000" />
+    <item android:state_checked="true" android:color="@color/black" />
     <!-- Default state (Inactive) -->
-    <item android:color="#FFFFFF" />
+    <item android:color="@color/on_surface" />
 </selector>

@@ -15,10 +15,10 @@
     </style>
 
     <style name="MonochromaticDialogTheme" parent="Theme.AppCompat.Dialog.Alert">
-        <item name="android:windowBackground">#121212</item>
-        <item name="android:textColorPrimary">#FFFFFF</item>
-        <item name="android:textColor">#FFFFFF</item>
-        <item name="colorAccent">#FFFFFF</item>
+        <item name="android:windowBackground">@color/surface_dialog</item>
+        <item name="android:textColorPrimary">@color/on_surface</item>
+        <item name="android:textColor">@color/on_surface</item>
+        <item name="colorAccent">@color/on_surface</item>
         <item name="android:backgroundDimAmount">0.8</item>
     </style>
 
@@ -28,7 +28,7 @@
         <item name="android:background">?attr/selectableItemBackground</item>
         <item name="android:paddingHorizontal">16dp</item>
         <item name="android:paddingVertical">16dp</item>
-        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColor">@color/on_surface</item>
         <item name="android:textSize">16sp</item>
     </style>
 </resources>
