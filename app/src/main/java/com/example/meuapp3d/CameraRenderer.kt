@@ -72,11 +72,16 @@ class CameraRenderer(private val listener: RendererListener, private val context
     // Only applied when the incoming stream is actually a stereo pair (aspect > 1.8).
     private var m2DEye = 1
     private var mCrop2DHandle = 0
+    private var mCropOffsetHandle = 0
+    private var mCropScaleHandle = 0
     @Volatile private var mFrameCount = 0L
     private var mParallaxH = 0f
     private var mParallaxV = 0f
     private var mVignetteStrength = 0.0f
     private var mAspectRatio = 0f // 0=Auto, 1.0=1:1, 1.777=16:9, 2.35=21:9, etc
+    // false = crop the frame to the chosen aspect (central cut, no distortion)
+    // true  = squeeze the whole frame into the chosen aspect (anamorphic stretch)
+    private var mStretchToRatio = false
     private var mRotate180 = false
     
     // EIS
@@ -578,6 +583,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
             uniform float uParallaxV;
             uniform int uSwap; // 0=Normal, 1=Swapped
             uniform int uCrop2D; // 0=full frame, 1=left half, 2=right half (2D single-lens mode)
+            uniform vec2 uCropOffset; // top-left of the cropped view window inside the eye frame
+            uniform vec2 uCropScale;  // size of that window (1,1 = no crop)
             uniform float uVignetteStrength;
             uniform int uRotate180;
             uniform int uEisActive;
@@ -716,14 +723,17 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 if (uMode == 2) {
                     // Anaglyph
                     
+                    // Crop window, applied per eye so both eyes stay aligned
+                    vec2 cuv = uCropOffset + uv * uCropScale;
+
                     // Left Eye Source
                     vec2 uvL_Src;
                     if (uSwap == 1) {
                         // Use Right Half of Input
-                        uvL_Src = vec2((uv.x * 0.5) + 0.5, uv.y);
+                        uvL_Src = vec2((cuv.x * 0.5) + 0.5, cuv.y);
                     } else {
                         // Use Left Half of Input
-                        uvL_Src = vec2(uv.x * 0.5, uv.y);
+                        uvL_Src = vec2(cuv.x * 0.5, cuv.y);
                     }
                     
                     // Right Eye Source
@@ -738,8 +748,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
                     float effectiveP_H = (uSwap == 1) ? -uParallaxH : uParallaxH;
                     float effectiveP_V = (uSwap == 1) ? -uParallaxV : uParallaxV;
 
-                    float rX = uv.x + effectiveP_H; // Shift the look-up
-                    float rY = uv.y + effectiveP_V;
+                    float rX = cuv.x + effectiveP_H; // Shift the look-up
+                    float rY = cuv.y + effectiveP_V;
                     
                     if (uSwap == 1) {
                         // Use Left Half of Input
@@ -785,16 +795,21 @@ class CameraRenderer(private val listener: RendererListener, private val context
                     
                     // Determine which eye this pixel belongs to on SCREEN
                     bool isRightScreenSide = (uv.x >= 0.5);
-                    
-                    vec2 sampleUV = uv;
+
+                    // Eye-local coordinate (0..1 across one eye), then the crop window
+                    float eyeX = isRightScreenSide ? (uv.x - 0.5) * 2.0 : uv.x * 2.0;
+                    vec2 euv = uCropOffset + vec2(eyeX, uv.y) * uCropScale;
+
+                    vec2 sampleUV = vec2(euv.x * 0.5, euv.y);
                     
                     if (!isRightScreenSide) {
-                        // Left Screen Side (uv.x is 0.0 to 0.5)
+                        // Left Screen Side: sample the left half of the stereo pair
                         if (uSwap == 1) {
                             sampleUV.x += 0.5; // Use Right Half of Input
                         }
                     } else {
-                        // Right Screen Side (uv.x is 0.5 to 1.0)
+                        // Right Screen Side: sample the right half of the stereo pair
+                        sampleUV.x += 0.5;
                         
                         // Apply parallax shift to lookup
                         float effectiveP_H = (uSwap == 1) ? -uParallaxH : uParallaxH;
@@ -831,11 +846,11 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 } else {
                     // 2D single-lens mode: if the camera delivers a stereo pair (32:9),
                     // show only one eye. A normal single-lens camera passes through whole.
-                    vec2 uv2D = uv;
+                    vec2 uv2D = uCropOffset + uv * uCropScale;
                     if (uCrop2D == 1) {
-                        uv2D.x = uv.x * 0.5;
+                        uv2D.x = uv2D.x * 0.5;
                     } else if (uCrop2D == 2) {
-                        uv2D.x = uv.x * 0.5 + 0.5;
+                        uv2D.x = uv2D.x * 0.5 + 0.5;
                     }
                     vec4 color = texture2D(uTexture, uv2D);
                     if (uVignetteStrength > 0.0) {
@@ -889,6 +904,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
         mSTMatrixHandle = GLES20.glGetUniformLocation(mProgramId, "uSTMatrix")
         mSwapHandle = GLES20.glGetUniformLocation(mProgramId, "uSwap")
         mCrop2DHandle = GLES20.glGetUniformLocation(mProgramId, "uCrop2D")
+        mCropOffsetHandle = GLES20.glGetUniformLocation(mProgramId, "uCropOffset")
+        mCropScaleHandle = GLES20.glGetUniformLocation(mProgramId, "uCropScale")
         mVignetteStrengthHandle = GLES20.glGetUniformLocation(mProgramId, "uVignetteStrength")
         mRotate180Handle = GLES20.glGetUniformLocation(mProgramId, "uRotate180")
         mEisActiveHandle = GLES20.glGetUniformLocation(mProgramId, "uEisActive")
@@ -983,6 +1000,26 @@ class CameraRenderer(private val listener: RendererListener, private val context
              targetRatio
         }
         
+        // --- Aspect crop -----------------------------------------------------
+        // A real crop samples a central window of the eye frame that already has the
+        // requested aspect, so nothing is distorted. With "stretch" on (the old behaviour)
+        // the whole frame is squeezed into the aspect box instead.
+        val naturalPerEye = if (dualInput) nativeRatio / 2f else nativeRatio
+        var cropScaleX = 1f
+        var cropScaleY = 1f
+        if (mAspectRatio > 0f && !mStretchToRatio && naturalPerEye > 0f) {
+            val r = effectiveTargetRatio / naturalPerEye
+            if (r < 1f) {
+                cropScaleX = r
+            } else {
+                cropScaleY = 1f / r
+            }
+            cropScaleX = cropScaleX.coerceIn(0.05f, 1f)
+            cropScaleY = cropScaleY.coerceIn(0.05f, 1f)
+        }
+        val cropOffsetX = (1f - cropScaleX) / 2f
+        val cropOffsetY = (1f - cropScaleY) / 2f
+
         // Calculate view aspect ratio
         val viewRatio = if (viewportH > 0) viewportW.toFloat() / viewportH else 1.0f
         
@@ -1028,6 +1065,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
         GLES20.glUniform1f(mParallaxVHandle, mParallaxV)
         GLES20.glUniform1i(mSwapHandle, if (mSwapLeftRight) 1 else 0)
         GLES20.glUniform1i(mCrop2DHandle, crop2D)
+        GLES20.glUniform2f(mCropOffsetHandle, cropOffsetX, cropOffsetY)
+        GLES20.glUniform2f(mCropScaleHandle, cropScaleX, cropScaleY)
         GLES20.glUniform1f(mVignetteStrengthHandle, mVignetteStrength)
         GLES20.glUniform1i(mRotate180Handle, if (mRotate180) 1 else 0)
         GLES20.glUniform1i(mEisActiveHandle, if (mEisActive) 1 else 0)
@@ -1070,6 +1109,15 @@ class CameraRenderer(private val listener: RendererListener, private val context
             requestRender = true
         }
     }
+
+    fun setStretchToRatio(stretch: Boolean) {
+        synchronized(mSync) {
+            mStretchToRatio = stretch
+            requestRender = true
+        }
+    }
+
+    fun isStretchToRatio(): Boolean = synchronized(mSync) { mStretchToRatio }
     
     fun setDigitalZoom(zoom: Float) {
         synchronized(mSync) {

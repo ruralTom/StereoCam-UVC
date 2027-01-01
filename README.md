@@ -49,6 +49,14 @@ captures (`glReadPixels`) and video (same GL program) without any extra copy ste
 
 ## Changes in this fork (beyond the English translation)
 
+### Aspect ratio as a real crop
+Aspect ratio moved out of the HUD into Advanced Settings -> Aspect Ratio (AUTO, 1:1, 4:3,
+3:2, 16:9, 21:9, 32:9), with the choice persisted in `MeuApp3D_Prefs` and restored across
+restarts and mode switches. The shader applies the ratio as a per-eye crop window
+(`uCropOffset` / `uCropScale`), so a 1:1 preview keeps geometry instead of squashing the
+frame; SBS applies the crop inside each eye using eye-local X coordinates. The old stretch
+behaviour is still available as Advanced Settings -> Aspect Stretch.
+
 ### 2D single-lens mode
 The original 2D mode was a raw pass-through of the whole frame, which shows a squeezed
 stereo pair on a 32:9 camera. With 3D off, the preview now crops to one eye (left by

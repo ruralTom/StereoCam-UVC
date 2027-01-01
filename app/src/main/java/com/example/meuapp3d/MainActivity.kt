@@ -356,6 +356,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             val menu = mutableListOf<Pair<String, Int>>()
             menu.add("Change Resolution (${currentWidth}x${currentHeight})" to 0)
             menu.add("Change FPS ($currentFps)" to 1)
+            menu.add("Aspect Ratio (${aspectRatios[currentAspectRatioIndex].second})" to 14)
+            menu.add("Aspect Stretch " + (if (mCameraRenderer.isStretchToRatio()) "[ON]" else "[OFF]") to 15)
             if (is3DActive) {
                 menu.add("3D Photo Format ($photoFormatStr)" to 2)
                 menu.add("3D Video Format ($videoFormatStr)" to 3)
@@ -381,6 +383,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     when (actionIds[which]) {
                         0 -> showResolutionDialog()
                         1 -> showFpsDialog()
+                        14 -> showAspectRatioDialog()
+                        15 -> toggleStretchToRatio()
                         2 -> showPhotoFormatDialog()
                         3 -> showVideoFormatDialog()
                         4 -> showStreamFormatDialog()
@@ -561,12 +565,12 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             false 
         }
 
-        findViewById<Button>(R.id.btnAspectRatio).setOnClickListener {
-            cycleAspectRatio()
-        }
-
         // Restore the last used mode (2D is the default)
         applyPersistedMode()
+
+        // Aspect stretch lives in Advanced Settings too
+        val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
+        mCameraRenderer.setStretchToRatio(prefs.getBoolean("aspect_stretch", false))
     }
 
     // ---- 2D / 3D mode split -------------------------------------------------
@@ -578,15 +582,14 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         if (isAnaglyph) {
             photoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
             videoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
+            // Anaglyph always outputs one 16:9 frame, so the aspect is forced
             mCameraRenderer.setAspectRatio(1.777f)
-            currentAspectRatioIndex = 3
-            findViewById<Button>(R.id.btnAspectRatio).text = "16:9"
+            currentAspectRatioIndex = aspectIndexForLabel("16:9")
+            updateAspectLabel("16:9")
         } else {
             photoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
             videoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
-            mCameraRenderer.setAspectRatio(0f)
-            currentAspectRatioIndex = 0
-            findViewById<Button>(R.id.btnAspectRatio).text = "AUTO"
+            applySavedAspect()
         }
         mCameraRenderer.setMode(if (isAnaglyph) 2 else 1)
 
@@ -601,9 +604,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         mCameraRenderer.setMode(0)
         photoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
         videoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
-        mCameraRenderer.setAspectRatio(0f)
-        currentAspectRatioIndex = 0
-        findViewById<Button>(R.id.btnAspectRatio).text = "AUTO"
+        applySavedAspect()
 
         applyModeVisibility()
         findViewById<android.widget.ToggleButton>(R.id.btn3DToggle).isChecked = false
@@ -702,7 +703,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         val uiElements = listOf(
             R.id.btnSelectDevice,
             R.id.btnAdvancedSettings,
-            R.id.btnAspectRatio,
             R.id.txtBatteryLevel,
             R.id.btn3DToggle,
             R.id.btnCameraControls,
@@ -749,31 +749,54 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         Pair(0f, "AUTO"),
         Pair(1.0f, "1:1"),
         Pair(1.333f, "4:3"),
+        Pair(1.5f, "3:2"),
         Pair(1.777f, "16:9"),
         Pair(2.35f, "21:9"),
         Pair(3.555f, "32:9")
     )
-    
-    private fun cycleAspectRatio() {
-        // Find the next valid index
-        var nextIndex = (currentAspectRatioIndex + 1) % aspectRatios.size
-        
-        // In Anaglyph mode, skip the 32:9 option (it would be stretched)
-        if (isAnaglyph3D) {
-             while (aspectRatios[nextIndex].second == "32:9") {
-                 nextIndex = (nextIndex + 1) % aspectRatios.size
-             }
-        }
-        
-        currentAspectRatioIndex = nextIndex
+
+    // The aspect pill is gone from the HUD; the label is only shown in the settings menu.
+    private fun updateAspectLabel(label: String) { /* no HUD label anymore */ }
+
+    private fun aspectIndexForLabel(label: String): Int =
+        aspectRatios.indexOfFirst { it.second == label }.let { if (it < 0) 0 else it }
+
+    private fun applySavedAspect() {
+        val idx = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).getInt("aspect_idx", 0)
+        applyAspectIndex(idx, persist = false)
+    }
+
+    private fun applyAspectIndex(index: Int, persist: Boolean = true) {
+        currentAspectRatioIndex = index.coerceIn(0, aspectRatios.size - 1)
         val (ratio, label) = aspectRatios[currentAspectRatioIndex]
-        
         mCameraRenderer.setAspectRatio(ratio)
-        // Ratio isn't strictly tied to a specific camera as it's a view thing, but we could save it if requested. 
-        // We will stick to camera-specific things for now.
-        findViewById<Button>(R.id.btnAspectRatio).text = label
-        
-        // showCustomToast("Ratio: $label")
+        updateAspectLabel(label)
+        if (persist) {
+            getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+                .putInt("aspect_idx", currentAspectRatioIndex)
+                .apply()
+        }
+    }
+
+    private fun showAspectRatioDialog() {
+        val labels = aspectRatios.map { it.second }.toTypedArray()
+        android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
+            .setTitle("Aspect Ratio (crop)")
+            .setSingleChoiceItems(labels, currentAspectRatioIndex) { dialog, which ->
+                applyAspectIndex(which)
+                dialog.dismiss()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun toggleStretchToRatio() {
+        val stretch = !mCameraRenderer.isStretchToRatio()
+        mCameraRenderer.setStretchToRatio(stretch)
+        getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+            .putBoolean("aspect_stretch", stretch)
+            .apply()
+        showCustomToast(if (stretch) "Aspect: stretch frame" else "Aspect: crop frame")
     }
     
 
@@ -2142,51 +2165,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         }
     }
 
-
-    private fun toggle3DMode(enable: Boolean, isAnaglyph: Boolean) {
-        val btnAdjust = findViewById<android.view.View>(R.id.btn3DAdjust)
-        val btnReset = findViewById<android.view.View>(R.id.btnResetParallax)
-        // btn3DToggle state is handled by selector
-        
-        if (enable) {
-            btnAdjust.visibility = android.view.View.VISIBLE
-            btnReset.visibility = android.view.View.VISIBLE
-            findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.VISIBLE
-            // showCustomToast("DEBUG: Slider VISIBLE")
-
-            val modeName = if (isAnaglyph) "Anaglifo" else "SBS"
-            // showCustomToast("3D Mode: $modeName enabled")
-            
-            // 1 = SBS, 2 = Anaglyph
-            mCameraRenderer.setMode(if (isAnaglyph) 2 else 1)
-            
-            if (isAnaglyph) {
-                // Force 16:9 in Anaglyph mode, since it combines both eyes into a single 16:9 frame
-                currentAspectRatioIndex = aspectRatios.indexOfFirst { it.second == "16:9" }
-                if (currentAspectRatioIndex != -1) {
-                    val (ratio, label) = aspectRatios[currentAspectRatioIndex]
-                    mCameraRenderer.setAspectRatio(ratio)
-                    findViewById<android.widget.Button>(R.id.btnAspectRatio).text = label
-                }
-            } else {
-                // In SBS or Normal mode, AUTO or whatever is selected usually works best.
-                // But if it is SBS and the camera is 32:9, AUTO will show both images.
-            }
-        } else {
-            btnAdjust.visibility = android.view.View.GONE
-            btnReset.visibility = android.view.View.GONE
-            findViewById<android.view.View>(R.id.parallaxControlPanel).visibility = android.view.View.GONE
-            findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE
-            // showCustomToast("2D Mode")
-            mCameraRenderer.setMode(0)
-            
-            // Return to AUTO when leaving 3D
-            currentAspectRatioIndex = 0 // AUTO
-            val (ratio, label) = aspectRatios[currentAspectRatioIndex]
-            mCameraRenderer.setAspectRatio(ratio)
-            findViewById<android.widget.Button>(R.id.btnAspectRatio).text = label
-        }
-    }
 
     private fun getLatestMediaUri(): android.net.Uri? {
         val uri = android.provider.MediaStore.Files.getContentUri("external")
