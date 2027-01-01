@@ -110,6 +110,9 @@ compile, and the UI state persists, but there is no frame being drawn.
 - **Color grade after the crop change** — preview, `glReadPixels` photo and video must all
   still carry the grade with crop uniforms live (Cyanotype is a good check).
 - **Grid overlay** — alignment must match the cropped/letterboxed preview, not the raw one.
+  The rect the overlay draws in is published by the renderer and was verified headless
+  against 1:1, 4:3, AUTO and SBS (two per-eye grids); still confirm on a live frame that
+  the picture itself lands inside that same rect for every stream format.
 - **Self timer / EV slider** — shutter timing and exposure steps against a real frame.
 - **EIS + rotated-camera interplay** — 180° rotate, EIS offsets and parallax fine slider
   all compound in `drawFrame`; verify none of them fight the crop window.

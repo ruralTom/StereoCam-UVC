@@ -64,6 +64,20 @@ default, switchable under Advanced Settings -> 2D Lens) and scales it back to no
 aspect. A camera that already delivers 16:9 is passed through untouched. Photos and video
 in 2D mode save a normal single frame instead of a side-by-side double image.
 
+### Composition grid follows the picture
+The grid overlay used to be laid out against the whole view, so with any aspect other than
+AUTO the guide lines ran out into the black bars instead of sitting on the image.
+`CameraRenderer` now publishes the rendered frame rect (the fit-centre scale after aspect
+crop and digital zoom) as view-normalized coordinates whenever it draws to the display -
+never from the off-screen photo or recording draws - and `GridOverlayView` draws inside it.
+In SBS the rect holds two eyes side by side, so each eye gets its own grid.
+
+Two related geometry fixes came with it:
+- SBS with a manual aspect now doubles the displayed ratio, because the quad on screen
+  holds two eyes; previously a 1:1 eye was shown as a 1:1 double-frame, squashing both.
+- Renderer setters now notify the render thread's wait, so a settings change repaints
+  (and republishes the rect) even when no camera frames are arriving.
+
 ### Preview was black: GLSL float suffixes
 The fragment shader used Java-style float literals (`1.0f`, `2.0f`, `0.01f`) inside the
 auto-crop block. GLSL ES rejects those, so the shader failed to compile with

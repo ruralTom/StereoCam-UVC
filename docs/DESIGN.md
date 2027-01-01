@@ -105,6 +105,9 @@ Rules:
   Advanced Settings (the 2D/3D button was removed for this reason).
 - Grid is drawn in a `View` above the preview, never in the GL surface, so it cannot
   land in a photo or video.
+- The grid draws inside the frame rectangle the renderer publishes (fit-centre after
+  aspect crop and zoom), never over the letterbox bars; in SBS the rectangle is split
+  and each eye gets its own grid.
 
 ## 4. States
 

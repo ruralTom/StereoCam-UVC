@@ -20,6 +20,14 @@ class CameraRenderer(private val listener: RendererListener, private val context
     interface RendererListener {
         fun onSurfaceCreated(inputSurface: Surface)
         fun onRendererError(message: String) {}
+
+        /**
+         * Where the rendered frame actually sits inside the view, in view-normalized
+         * coordinates (0..1). Fit-center letterboxing and aspect crop mean this is often
+         * smaller than the view; overlays draw inside it so guides line up with the image.
+         * [eyeSplit] is true in SBS, where the rect holds two eyes side by side.
+         */
+        fun onPreviewGeometry(rect: android.graphics.RectF, eyeSplit: Boolean) {}
     }
 
     companion object {
@@ -121,6 +129,10 @@ class CameraRenderer(private val listener: RendererListener, private val context
     private var mCaptureFile: java.io.File? = null
     private var mCaptureFormat = SAVE_FORMAT_SBS
     private var mIsCaptureMode = false
+    // Recording draws off-screen through the same drawFrame; geometry must not be published from it
+    private var mDrawingOffscreen = false
+    private var mLastGeom: android.graphics.RectF? = null
+    private var mLastGeomSplit = false
     
     // Dimensions
     private var mViewWidth = 0
@@ -189,13 +201,18 @@ class CameraRenderer(private val listener: RendererListener, private val context
     }
     
     fun setMode(mode: Int) {
-        mMode = mode
+        synchronized(mSync) {
+            mMode = mode
+            requestRender = true
+            mSync.notifyAll()
+        }
     }
 
     fun set2DEye(eye: Int) {
         synchronized(mSync) {
             m2DEye = if (eye == 2) 2 else 1
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -212,6 +229,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mEisActive = active
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -220,6 +238,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
             mEisOffsetX = x
             mEisOffsetY = y
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -333,7 +352,9 @@ class CameraRenderer(private val listener: RendererListener, private val context
                 mMode = 0
             }
             
+            mDrawingOffscreen = true
             drawFrame(mRecWidth, mRecHeight)
+            mDrawingOffscreen = false
             
             mMode = prevMode // Restore mode
             
@@ -930,6 +951,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mSwapLeftRight = swap
             requestRender = true
+            mSync.notifyAll()
         }
     }
     
@@ -999,6 +1021,9 @@ class CameraRenderer(private val listener: RendererListener, private val context
         } else {
              targetRatio
         }
+        // SBS on screen holds two eyes side by side: a manually chosen aspect is per-eye,
+        // so the displayed quad is twice as wide. AUTO already carries the pair ratio.
+        val displayRatio = if (mMode == 1 && mAspectRatio > 0f) effectiveTargetRatio * 2f else effectiveTargetRatio
         
         // --- Aspect crop -----------------------------------------------------
         // A real crop samples a central window of the eye frame that already has the
@@ -1035,13 +1060,13 @@ class CameraRenderer(private val listener: RendererListener, private val context
             scaleX = 1.0f
             scaleY = 1.0f
         } else {
-            if (effectiveTargetRatio > viewRatio) {
+            if (displayRatio > viewRatio) {
                 // Target is wider than view -> scale Y down (bars on top/bottom)
                 scaleX = 1.0f
-                scaleY = viewRatio / effectiveTargetRatio
+                scaleY = viewRatio / displayRatio
             } else {
                 // Target is taller than view -> scale X down (bars on sides)
-                scaleX = effectiveTargetRatio / viewRatio
+                scaleX = displayRatio / viewRatio
                 scaleY = 1.0f
             }
         }
@@ -1049,6 +1074,10 @@ class CameraRenderer(private val listener: RendererListener, private val context
         // Apply Digital Zoom
         scaleX *= mDigitalZoom
         scaleY *= mDigitalZoom
+
+        if (!mIsCaptureMode && !mDrawingOffscreen && viewportW == mViewWidth && viewportH == mViewHeight) {
+            emitPreviewGeometry(scaleX, scaleY)
+        }
         
         val scaleMatrix = FloatArray(16)
         Matrix.setIdentityM(scaleMatrix, 0)
@@ -1093,11 +1122,40 @@ class CameraRenderer(private val listener: RendererListener, private val context
     
     private var mDrawCount = 0L
 
+    /**
+     * The quad scaled by [scaleX]/[scaleY] covers that fraction of the viewport, centred.
+     * Scale above 1.0 (digital zoom) runs past the view edges, so clamp to what is visible.
+     */
+    private fun emitPreviewGeometry(scaleX: Float, scaleY: Float) {
+        val w = scaleX.coerceAtMost(1f)
+        val h = scaleY.coerceAtMost(1f)
+        val left = (1f - w) / 2f
+        val top = (1f - h) / 2f
+        val rect = android.graphics.RectF(left, top, left + w, top + h)
+        val split = mMode == 1
+        val last = mLastGeom
+        if (last != null && split == mLastGeomSplit &&
+            kotlin.math.abs(last.left - rect.left) < 1e-4f &&
+            kotlin.math.abs(last.top - rect.top) < 1e-4f &&
+            kotlin.math.abs(last.right - rect.right) < 1e-4f &&
+            kotlin.math.abs(last.bottom - rect.bottom) < 1e-4f) {
+            return
+        }
+        mLastGeom = rect
+        mLastGeomSplit = split
+        try {
+            listener.onPreviewGeometry(rect, split)
+        } catch (t: Throwable) {
+            Diag.log("renderer", "onPreviewGeometry failed: ${t.message}")
+        }
+    }
+
     /** Applies the app-side color grade (shader stage). */
     fun setColorGrade(grade: ColorGrade) {
         synchronized(mSync) {
             mGrade = grade.copy()
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -1107,6 +1165,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mAspectRatio = ratio
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -1114,6 +1173,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mStretchToRatio = stretch
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -1123,6 +1183,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mDigitalZoom = zoom
             requestRender = true
+            mSync.notifyAll()
         }
     }
     
@@ -1130,6 +1191,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mRotate180 = rotate
             requestRender = true
+            mSync.notifyAll()
         }
     }
     
@@ -1139,6 +1201,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
         synchronized(mSync) {
             mVignetteStrength = strength
             requestRender = true
+            mSync.notifyAll()
         }
     }
 
@@ -1147,6 +1210,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
             mCameraWidth = width
             mCameraHeight = height
             requestRender = true
+            mSync.notifyAll()
         }
     }
     

@@ -186,6 +186,11 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
              override fun onRendererError(message: String) {
                  runOnUiThread { onCameraError(message) }
              }
+             override fun onPreviewGeometry(rect: android.graphics.RectF, eyeSplit: Boolean) {
+                 runOnUiThread {
+                     findViewById<GridOverlayView?>(R.id.gridOverlay)?.setPreviewGeometry(rect, eyeSplit)
+                 }
+             }
         }, this)
         
         val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
