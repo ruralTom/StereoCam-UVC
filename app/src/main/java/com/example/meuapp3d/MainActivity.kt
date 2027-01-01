@@ -352,27 +352,33 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
             }
             
-            val options = arrayOf(
-                "Change Resolution (${currentWidth}x${currentHeight})",
-                "Change FPS ($currentFps)",
-                "3D Photo Format ($photoFormatStr)",
-                "3D Video Format ($videoFormatStr)",
-                "Stream Format",
-                "Focus Assistant (3x zoom for 20s)",
-                "Digital EIS Stabilization " + (if (isEisActive) "[ON]" else "[OFF]"),
-                "EIS Sync ($gyroDelayFrames frames)",
-                "Battery Life " + (if(isShowBattery) "[ON]" else "[OFF]"),
-                "Rotate Camera 180°",
-                "Reset Camera Memory",
-                "Camera Capabilities Report",
-                "USB Probe (all devices)",
-                "2D Lens (" + (if (mCameraRenderer.get2DEye() == 2) "Right" else "Left") + ")"
-            )
+            // Mode-filtered menu: 2D hides stereo-only entries, 3D hides 2D-only entries
+            val menu = mutableListOf<Pair<String, Int>>()
+            menu.add("Change Resolution (${currentWidth}x${currentHeight})" to 0)
+            menu.add("Change FPS ($currentFps)" to 1)
+            if (is3DActive) {
+                menu.add("3D Photo Format ($photoFormatStr)" to 2)
+                menu.add("3D Video Format ($videoFormatStr)" to 3)
+            }
+            menu.add("Stream Format" to 4)
+            menu.add("Focus Assistant (3x zoom for 20s)" to 5)
+            menu.add("Digital EIS Stabilization " + (if (isEisActive) "[ON]" else "[OFF]") to 6)
+            menu.add("EIS Sync ($gyroDelayFrames frames)" to 7)
+            menu.add("Battery Life " + (if(isShowBattery) "[ON]" else "[OFF]") to 8)
+            menu.add("Rotate Camera 180°" to 9)
+            menu.add("Reset Camera Memory" to 10)
+            menu.add("Camera Capabilities Report" to 11)
+            menu.add("USB Probe (all devices)" to 12)
+            if (!is3DActive) {
+                menu.add("2D Lens (" + (if (mCameraRenderer.get2DEye() == 2) "Right" else "Left") + ")" to 13)
+            }
+            val options = menu.map { it.first }.toTypedArray()
+            val actionIds = menu.map { it.second }
 
             android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
                 .setTitle("Advanced Settings")
                 .setItems(options) { _, which ->
-                    when (which) {
+                    when (actionIds[which]) {
                         0 -> showResolutionDialog()
                         1 -> showFpsDialog()
                         2 -> showPhotoFormatDialog()
@@ -456,88 +462,28 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
         val btn3D = findViewById<android.widget.ToggleButton>(R.id.btn3DToggle)
         btn3D.setOnClickListener {
-            val apply3DMode = { isAnaglyph: Boolean ->
-                isAnaglyph3D = isAnaglyph
-                is3DActive = true
-                
-                // Set the default formats based on the mode
-                if (isAnaglyph3D) {
-                    photoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
-                    videoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
-                } else {
-                    photoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
-                    videoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
-                }
-                
-                val btnAdjust = findViewById<android.view.View>(R.id.btn3DAdjust)
-                val btnReset = findViewById<android.view.View>(R.id.btnResetParallax)
-                val btnSwap = findViewById<android.view.View>(R.id.btnSwapLeftRight)
-                btnAdjust.visibility = android.view.View.VISIBLE
-                btnReset.visibility = android.view.View.VISIBLE
-                btnSwap.visibility = android.view.View.VISIBLE
-                findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.VISIBLE
-                
-                mCameraRenderer.setMode(if (isAnaglyph3D) 2 else 1)
-                
-                // Auto-set aspect ratio based on mode
-                if (isAnaglyph3D) {
-                    mCameraRenderer.setAspectRatio(1.777f)
-                    currentAspectRatioIndex = 3 
-                    findViewById<Button>(R.id.btnAspectRatio).text = "16:9"
-                } else {
-                    mCameraRenderer.setAspectRatio(0f)
-                    currentAspectRatioIndex = 0
-                    findViewById<Button>(R.id.btnAspectRatio).text = "AUTO"
-                }
-            }
-
-            val exit3DMode = {
-                is3DActive = false
-                val btnAdjust = findViewById<android.view.View>(R.id.btn3DAdjust)
-                val btnReset = findViewById<android.view.View>(R.id.btnResetParallax)
-                val btnSwap = findViewById<android.view.View>(R.id.btnSwapLeftRight)
-                btnAdjust.visibility = android.view.View.GONE
-                btnReset.visibility = android.view.View.GONE
-                btnSwap.visibility = android.view.View.GONE
-                findViewById<android.view.View>(R.id.parallaxControlPanel).visibility = android.view.View.GONE
-                findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE
-                mCameraRenderer.setMode(0) // 0 = 2D
-                // 2D mode saves single-eye photos/video, never a side-by-side pair
-                photoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
-                videoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
-                
-                // Reset aspect ratio to AUTO when exiting 3D
-                mCameraRenderer.setAspectRatio(0f)
-                currentAspectRatioIndex = 0
-                findViewById<Button>(R.id.btnAspectRatio).text = "AUTO"
-            }
-
             if (!is3DActive) {
                 val modes = arrayOf("SBS (Side by Side)", "Anaglyph (Red/Cyan)")
                 android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
                     .setTitle("Choose 3D Mode")
                     .setItems(modes) { _, which ->
-                        apply3DMode(which == 1)
+                        enter3DMode(which == 1)
                     }
                     .setCancelable(true)
-                    .setOnCancelListener { 
-                        btn3D.isChecked = false 
+                    .setOnCancelListener {
+                        btn3D.isChecked = false
                     }
                     .show()
             } else {
                 btn3D.isChecked = true
-                
                 val options = arrayOf("Exit", "SBS (Side by Side)", "Anaglyph (Red/Cyan)")
                 android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
                     .setTitle("3D Options")
                     .setItems(options) { _, which ->
                         when (which) {
-                            0 -> {
-                                btn3D.isChecked = false
-                                exit3DMode()
-                            }
-                            1 -> apply3DMode(false)
-                            2 -> apply3DMode(true)
+                            0 -> enter2DMode()
+                            1 -> enter3DMode(false)
+                            2 -> enter3DMode(true)
                         }
                     }
                     .show()
@@ -618,8 +564,86 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         findViewById<Button>(R.id.btnAspectRatio).setOnClickListener {
             cycleAspectRatio()
         }
+
+        // Restore the last used mode (2D is the default)
+        applyPersistedMode()
     }
-    
+
+    // ---- 2D / 3D mode split -------------------------------------------------
+
+    private fun enter3DMode(isAnaglyph: Boolean, persist: Boolean = true) {
+        isAnaglyph3D = isAnaglyph
+        is3DActive = true
+
+        if (isAnaglyph) {
+            photoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
+            videoSaveFormat = CameraRenderer.SAVE_FORMAT_ANAGLYPH
+            mCameraRenderer.setAspectRatio(1.777f)
+            currentAspectRatioIndex = 3
+            findViewById<Button>(R.id.btnAspectRatio).text = "16:9"
+        } else {
+            photoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
+            videoSaveFormat = CameraRenderer.SAVE_FORMAT_SBS
+            mCameraRenderer.setAspectRatio(0f)
+            currentAspectRatioIndex = 0
+            findViewById<Button>(R.id.btnAspectRatio).text = "AUTO"
+        }
+        mCameraRenderer.setMode(if (isAnaglyph) 2 else 1)
+
+        applyModeVisibility()
+        findViewById<android.widget.ToggleButton>(R.id.btn3DToggle).isChecked = true
+        if (persist) saveMode()
+    }
+
+    private fun enter2DMode(persist: Boolean = true) {
+        is3DActive = false
+        isAnaglyph3D = false
+        mCameraRenderer.setMode(0)
+        photoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
+        videoSaveFormat = CameraRenderer.SAVE_FORMAT_2D
+        mCameraRenderer.setAspectRatio(0f)
+        currentAspectRatioIndex = 0
+        findViewById<Button>(R.id.btnAspectRatio).text = "AUTO"
+
+        applyModeVisibility()
+        findViewById<android.widget.ToggleButton>(R.id.btn3DToggle).isChecked = false
+        if (persist) saveMode()
+    }
+
+    // Shows/hides the controls that only make sense in one of the two modes.
+    private fun applyModeVisibility() {
+        val v = if (is3DActive) android.view.View.VISIBLE else android.view.View.GONE
+        val stereoOnly = listOf(
+            R.id.btn3DAdjust,
+            R.id.btnResetParallax,
+            R.id.btnSwapLeftRight,
+            R.id.panel_menu_vignette
+        )
+        stereoOnly.forEach { id ->
+            findViewById<android.view.View>(id)?.visibility = v
+        }
+        // Parallax panel starts collapsed; its fine slider lives under it in 3D only
+        findViewById<android.view.View>(R.id.parallaxControlPanel)?.visibility = android.view.View.GONE
+        findViewById<android.view.View>(R.id.layoutParallaxFine)?.visibility =
+            if (is3DActive && !isUiHidden) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    private fun saveMode() {
+        getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+            .putBoolean("mode_3d", is3DActive)
+            .putBoolean("mode_anaglyph", isAnaglyph3D)
+            .apply()
+    }
+
+    private fun applyPersistedMode() {
+        val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("mode_3d", false)) {
+            enter3DMode(prefs.getBoolean("mode_anaglyph", false), persist = false)
+        } else {
+            enter2DMode(persist = false)
+        }
+    }
+
     private fun checkAndClosePanels(rawX: Float, rawY: Float): Boolean {
         val panels = listOf(
             findViewById<android.view.View>(R.id.parallaxControlPanel),
