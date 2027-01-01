@@ -92,3 +92,24 @@ If we later bundle a small LUT pack, take it from the MIT collection and add its
 3. Aspect-ratio crop + grid + self timer + EV slider on the HUD.
 4. LUT import + shelf + built-in looks.
 5. Later: histogram, zebra, peaking, burst, watermark, IR-film look.
+
+## 6. Hardware-dependent checks (need the UVC device attached)
+
+Nothing here can be validated with the phone alone; the phone runs the app, the shaders
+compile, and the UI state persists, but there is no frame being drawn.
+
+- **Aspect crop geometry** — 1:1 / 4:3 / 3:2 / 16:9 / 21:9 / 32:9 must crop for real (no
+  squash) in 2D, SBS and Anaglyph; `uCropOffset`/`uCropScale` must stay per-eye in SBS.
+- **Aspect Stretch toggle** — flipping it must visibly letterbox/crop vs stretch on a live
+  frame, and the choice must survive a mode switch.
+- **Mode split rendering** — 2D single-lens crop (left/right eye), SBS layout, Anaglyph
+  red/cyan composite, parallax and swap L/R behaviour.
+- **Capture math per mode** — photo + video in 2D single-lens, SBS (`SAVE_FORMAT_DUAL`
+  doubling the ratio so each eye keeps the requested aspect), Anaglyph, and 2D with the
+  crop active; check pixel dimensions of the saved files in `/sdcard/DCIM/StereoCam UVC/`.
+- **Color grade after the crop change** — preview, `glReadPixels` photo and video must all
+  still carry the grade with crop uniforms live (Cyanotype is a good check).
+- **Grid overlay** — alignment must match the cropped/letterboxed preview, not the raw one.
+- **Self timer / EV slider** — shutter timing and exposure steps against a real frame.
+- **EIS + rotated-camera interplay** — 180° rotate, EIS offsets and parallax fine slider
+  all compound in `drawFrame`; verify none of them fight the crop window.

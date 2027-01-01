@@ -354,6 +354,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             
             // Mode-filtered menu: 2D hides stereo-only entries, 3D hides 2D-only entries
             val menu = mutableListOf<Pair<String, Int>>()
+            menu.add("Mode (${modeLabel()})" to 16)
             menu.add("Change Resolution (${currentWidth}x${currentHeight})" to 0)
             menu.add("Change FPS ($currentFps)" to 1)
             menu.add("Aspect Ratio (${aspectRatios[currentAspectRatioIndex].second})" to 14)
@@ -371,9 +372,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             menu.add("Reset Camera Memory" to 10)
             menu.add("Camera Capabilities Report" to 11)
             menu.add("USB Probe (all devices)" to 12)
-            if (!is3DActive) {
-                menu.add("2D Lens (" + (if (mCameraRenderer.get2DEye() == 2) "Right" else "Left") + ")" to 13)
-            }
             val options = menu.map { it.first }.toTypedArray()
             val actionIds = menu.map { it.second }
 
@@ -381,6 +379,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 .setTitle("Advanced Settings")
                 .setItems(options) { _, which ->
                     when (actionIds[which]) {
+                        16 -> showModeDialog()
                         0 -> showResolutionDialog()
                         1 -> showFpsDialog()
                         14 -> showAspectRatioDialog()
@@ -446,14 +445,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                                 }
                             }.start()
                         }
-                        13 -> {
-                            val nextEye = if (mCameraRenderer.get2DEye() == 2) 1 else 2
-                            mCameraRenderer.set2DEye(nextEye)
-                            getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
-                                .putInt("2d_eye", nextEye)
-                                .apply()
-                            showCustomToast("2D lens: " + if (nextEye == 2) "Right" else "Left")
-                        }
                     }
                 }
                 .show()
@@ -463,36 +454,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             openGalleryFolder()
         }
 
-
-        val btn3D = findViewById<android.widget.ToggleButton>(R.id.btn3DToggle)
-        btn3D.setOnClickListener {
-            if (!is3DActive) {
-                val modes = arrayOf("SBS (Side by Side)", "Anaglyph (Red/Cyan)")
-                android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                    .setTitle("Choose 3D Mode")
-                    .setItems(modes) { _, which ->
-                        enter3DMode(which == 1)
-                    }
-                    .setCancelable(true)
-                    .setOnCancelListener {
-                        btn3D.isChecked = false
-                    }
-                    .show()
-            } else {
-                btn3D.isChecked = true
-                val options = arrayOf("Exit", "SBS (Side by Side)", "Anaglyph (Red/Cyan)")
-                android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                    .setTitle("3D Options")
-                    .setItems(options) { _, which ->
-                        when (which) {
-                            0 -> enter2DMode()
-                            1 -> enter3DMode(false)
-                            2 -> enter3DMode(true)
-                        }
-                    }
-                    .show()
-            }
-        }
 
         val btn3DAdjust = findViewById<android.widget.ImageButton>(R.id.btn3DAdjust)
         val parallaxPanel = findViewById<android.widget.LinearLayout>(R.id.parallaxControlPanel)
@@ -594,7 +555,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         mCameraRenderer.setMode(if (isAnaglyph) 2 else 1)
 
         applyModeVisibility()
-        findViewById<android.widget.ToggleButton>(R.id.btn3DToggle).isChecked = true
         if (persist) saveMode()
     }
 
@@ -607,11 +567,53 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         applySavedAspect()
 
         applyModeVisibility()
-        findViewById<android.widget.ToggleButton>(R.id.btn3DToggle).isChecked = false
         if (persist) saveMode()
     }
 
     // Shows/hides the controls that only make sense in one of the two modes.
+    private fun modeLabel(): String = when {
+        isAnaglyph3D -> "3D Anaglyph"
+        is3DActive -> "3D SBS"
+        mCameraRenderer.get2DEye() == 2 -> "2D Right lens"
+        else -> "2D Left lens"
+    }
+
+    private fun set2DEyePref(eye: Int) {
+        mCameraRenderer.set2DEye(eye)
+        getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+            .putInt("2d_eye", eye)
+            .apply()
+    }
+
+    // Mode picker lives in the settings menu now (the HUD toggle is gone)
+    private fun showModeDialog() {
+        val options = arrayOf(
+            "2D - Left lens",
+            "2D - Right lens",
+            "3D - Side by Side (SBS)",
+            "3D - Anaglyph (Red/Cyan)"
+        )
+        val current = when {
+            isAnaglyph3D -> 3
+            is3DActive -> 2
+            mCameraRenderer.get2DEye() == 2 -> 1
+            else -> 0
+        }
+        android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
+            .setTitle("Capture Mode")
+            .setSingleChoiceItems(options, current) { dlg, which ->
+                when (which) {
+                    0 -> { set2DEyePref(1); enter2DMode() }
+                    1 -> { set2DEyePref(2); enter2DMode() }
+                    2 -> enter3DMode(false)
+                    3 -> enter3DMode(true)
+                }
+                dlg.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun applyModeVisibility() {
         val v = if (is3DActive) android.view.View.VISIBLE else android.view.View.GONE
         val stereoOnly = listOf(
@@ -704,7 +706,6 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             R.id.btnSelectDevice,
             R.id.btnAdvancedSettings,
             R.id.txtBatteryLevel,
-            R.id.btn3DToggle,
             R.id.btnCameraControls,
             R.id.btnOpenGallery,
             R.id.btn3DAdjust,

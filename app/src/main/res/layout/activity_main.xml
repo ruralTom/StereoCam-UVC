@@ -93,21 +93,6 @@
         tools:visibility="visible" />
 
 
-    <ToggleButton
-        android:id="@+id/btn3DToggle"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginTop="16dp"
-        android:textOn="3D"
-        android:textOff="3D"
-        android:textSize="16sp"
-        android:textColor="@color/selector_3d_text"
-        android:textAllCaps="true"
-        android:background="@drawable/selector_3d_background"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="@+id/sideActionPanel"
-        app:layout_constraintEnd_toEndOf="@+id/sideActionPanel"/>
-
     <!-- Side Actions Panel (Right Centered) -->
     <LinearLayout
         android:id="@+id/sideActionPanel"
