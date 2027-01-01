@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     private var currentWidth = 640
     private var currentHeight = 480
     private var currentFps = 30
+    private var streamFormatIdx = 0 // 0 = MJPEG, 1 = YUV
     private var is3DActive = false
 
     // EIS Variables
@@ -338,118 +339,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
 
         findViewById<android.widget.ImageButton>(R.id.btnAdvancedSettings).setOnClickListener {
-            val photoFormatStr = when(photoSaveFormat) {
-                CameraRenderer.SAVE_FORMAT_SBS -> "SBS"
-                CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
-                CameraRenderer.SAVE_FORMAT_DUAL -> "DUAL L/R"
-                CameraRenderer.SAVE_FORMAT_2D -> "2D Single Lens"
-                else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
-            }
-            val videoFormatStr = when(videoSaveFormat) {
-                CameraRenderer.SAVE_FORMAT_SBS -> "SBS"
-                CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
-                CameraRenderer.SAVE_FORMAT_2D -> "2D Single Lens"
-                else -> if (isAnaglyph3D) "Anaglyph" else "SBS"
-            }
-            
-            // Mode-filtered menu: 2D hides stereo-only entries, 3D hides 2D-only entries
-            val menu = mutableListOf<Pair<String, Int>>()
-            menu.add("Mode (${modeLabel()})" to 16)
-            menu.add("Change Resolution (${currentWidth}x${currentHeight})" to 0)
-            menu.add("Change FPS ($currentFps)" to 1)
-            menu.add("Aspect Ratio (${aspectRatios[currentAspectRatioIndex].second})" to 14)
-            menu.add("Aspect Stretch " + (if (mCameraRenderer.isStretchToRatio()) "[ON]" else "[OFF]") to 15)
-            menu.add("Composition Grid (${gridLabel(gridMode)})" to 17)
-            if (is3DActive) {
-                menu.add("3D Photo Format ($photoFormatStr)" to 2)
-                menu.add("3D Video Format ($videoFormatStr)" to 3)
-            }
-            menu.add("Stream Format" to 4)
-            menu.add("Focus Assistant (3x zoom for 20s)" to 5)
-            menu.add("Digital EIS Stabilization " + (if (isEisActive) "[ON]" else "[OFF]") to 6)
-            menu.add("EIS Sync ($gyroDelayFrames frames)" to 7)
-            menu.add("Battery Life " + (if(isShowBattery) "[ON]" else "[OFF]") to 8)
-            menu.add("Rotate Camera 180°" to 9)
-            menu.add("Reset Camera Memory" to 10)
-            menu.add("Camera Capabilities Report" to 11)
-            menu.add("USB Probe (all devices)" to 12)
-            val options = menu.map { it.first }.toTypedArray()
-            val actionIds = menu.map { it.second }
-
-            android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
-                .setTitle("Advanced Settings")
-                .setItems(options) { _, which ->
-                    when (actionIds[which]) {
-                        16 -> showModeDialog()
-                        17 -> showGridDialog()
-                        0 -> showResolutionDialog()
-                        1 -> showFpsDialog()
-                        14 -> showAspectRatioDialog()
-                        15 -> toggleStretchToRatio()
-                        2 -> showPhotoFormatDialog()
-                        3 -> showVideoFormatDialog()
-                        4 -> showStreamFormatDialog()
-                        5 -> {
-                            // Focus Assistant
-                            mCameraRenderer.setDigitalZoom(3.0f)
-                            showCustomToast("Focus Zoom (3x) enabled. Resets in 20s.")
-                            
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                mCameraRenderer.setDigitalZoom(1.0f)
-                                showCustomToast("Focus: Zoom Reset")
-                            }, 20000)
-                        }
-                        6 -> {
-                            isEisActive = !isEisActive
-                            mCameraRenderer.setEisActive(isEisActive)
-                            // Reset gyro integrators
-                            currentGyroX = 0f
-                            currentGyroY = 0f
-                            gyroTimestamp = 0L
-                            
-                            showCustomToast(if (isEisActive) "EIS: Stabilization On" else "EIS: Off")
-                        }
-                        7 -> {
-                            showGyroDelayDialog()
-                        }
-                        8 -> {
-                            isShowBattery = !isShowBattery
-                            layBatteryLevel.visibility = if (isShowBattery) android.view.View.VISIBLE else android.view.View.GONE
-                            getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
-                                .putBoolean("show_battery", isShowBattery)
-                                .apply()
-                            showCustomToast(if (isShowBattery) "Battery: Visible" else "Battery: Hidden")
-                        }
-                        9 -> {
-                            val isRotated = mCameraRenderer.isRotate180()
-                            mCameraRenderer.setRotate180(!isRotated)
-                            saveCameraSetting("rotate180", !isRotated)
-                            showCustomToast(if (!isRotated) "Camera Rotated 180°" else "Camera Normal")
-                        }
-                        10 -> {
-                            resetCameraSettingsMem()
-                        }
-                        11 -> {
-                            showReportDialog("Camera Capabilities Report", mCameraManager.getCapabilitiesReport())
-                        }
-                        12 -> {
-                            showCustomToast("Probing USB devices...")
-                            Thread {
-                                val report = try {
-                                    mCameraManager.getUsbProbeReport()
-                                } catch (e: Exception) {
-                                    "Probe failed: ${e.message}"
-                                }
-                                runOnUiThread {
-                                    if (!isFinishing && !isDestroyed) {
-                                        showReportDialog("USB Probe", report)
-                                    }
-                                }
-                            }.start()
-                        }
-                    }
-                }
-                .show()
+            showAdvancedSettingsDialog()
         }
 
         findViewById<android.view.View>(R.id.btnOpenGallery).setOnClickListener {
@@ -590,6 +480,155 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
     }
 
     // Mode picker lives in the settings menu now (the HUD toggle is gone)
+    // ---- Advanced Settings -------------------------------------------------
+    // The list lives in a custom adapter so each row shows what it does:
+    // a chevron for rows that open another dialog, a Switch for toggles, and
+    // the current value as a summary line instead of being baked into the label.
+
+    private var settingsAdapter: SettingsListAdapter? = null
+
+    private fun showAdvancedSettingsDialog() {
+        val adapter = SettingsListAdapter(this) { actionId ->
+            handleSettingAction(actionId)
+            refreshSettingsRows()
+        }
+        settingsAdapter = adapter
+        adapter.submit(buildSettingRows())
+        android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
+            .setTitle("Advanced Settings")
+            .setAdapter(adapter, null)
+            .setNegativeButton("Close", null)
+            .setOnDismissListener { settingsAdapter = null }
+            .show()
+    }
+
+    private fun refreshSettingsRows() {
+        settingsAdapter?.submit(buildSettingRows())
+    }
+
+    private fun settingHeader(label: String) =
+        SettingsListAdapter.Row(SettingsListAdapter.KIND_HEADER, label)
+
+    private fun settingDialog(title: String, summary: String?, actionId: Int) =
+        SettingsListAdapter.Row(SettingsListAdapter.KIND_DIALOG, title, summary, actionId)
+
+    private fun settingAction(title: String, summary: String?, actionId: Int) =
+        SettingsListAdapter.Row(SettingsListAdapter.KIND_ACTION, title, summary, actionId)
+
+    private fun settingToggle(title: String, summary: String?, actionId: Int, checked: Boolean) =
+        SettingsListAdapter.Row(SettingsListAdapter.KIND_SWITCH, title, summary, actionId, checked)
+
+    private fun buildSettingRows(): List<SettingsListAdapter.Row> {
+        val photoFormatStr = when (photoSaveFormat) {
+            CameraRenderer.SAVE_FORMAT_SBS -> "Side by side"
+            CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
+            CameraRenderer.SAVE_FORMAT_DUAL -> "Dual L/R (2 files)"
+            CameraRenderer.SAVE_FORMAT_2D -> "2D single lens"
+            else -> if (isAnaglyph3D) "Anaglyph" else "Side by side"
+        }
+        val videoFormatStr = when (videoSaveFormat) {
+            CameraRenderer.SAVE_FORMAT_SBS -> "Side by side"
+            CameraRenderer.SAVE_FORMAT_ANAGLYPH -> "Anaglyph"
+            CameraRenderer.SAVE_FORMAT_2D -> "2D single lens"
+            else -> if (isAnaglyph3D) "Anaglyph" else "Side by side"
+        }
+
+        val rows = mutableListOf<SettingsListAdapter.Row>()
+
+        rows.add(settingHeader("CAPTURE"))
+        rows.add(settingDialog("Mode", modeLabel(), 16))
+        rows.add(settingDialog("Resolution", "${currentWidth} \u00d7 ${currentHeight}", 0))
+        rows.add(settingDialog("Frame rate", "$currentFps fps", 1))
+        rows.add(settingDialog("Stream format", if (streamFormatIdx == 0) "MJPEG" else "YUV", 4))
+        if (is3DActive) {
+            rows.add(settingDialog("3D photo format", photoFormatStr, 2))
+            rows.add(settingDialog("3D video format", videoFormatStr, 3))
+        }
+
+        rows.add(settingHeader("VIEW"))
+        rows.add(settingDialog("Aspect ratio", aspectRatios[currentAspectRatioIndex].second, 14))
+        rows.add(settingToggle("Aspect stretch", "Stretch instead of cropping", 15, mCameraRenderer.isStretchToRatio()))
+        rows.add(settingDialog("Composition grid", gridLabel(gridMode), 17))
+        rows.add(settingToggle("Rotate camera 180\u00b0", null, 9, mCameraRenderer.isRotate180()))
+
+        rows.add(settingHeader("STABILIZATION"))
+        rows.add(settingToggle("Digital EIS", "Electronic image stabilization", 6, isEisActive))
+        rows.add(settingDialog("EIS gyro sync", "$gyroDelayFrames frames", 7))
+
+        rows.add(settingHeader("TOOLS"))
+        rows.add(settingAction("Focus assistant", "3x zoom for 20 seconds", 5))
+        rows.add(settingToggle("Battery indicator", null, 8, isShowBattery))
+        rows.add(settingAction("Reset camera memory", "Forget this camera's saved settings", 10))
+        rows.add(settingDialog("Camera capabilities", "Diagnostic report", 11))
+        rows.add(settingDialog("USB probe", "All USB devices", 12))
+
+        return rows
+    }
+
+    private fun handleSettingAction(actionId: Int) {
+        when (actionId) {
+            16 -> showModeDialog()
+            17 -> showGridDialog()
+            0 -> showResolutionDialog()
+            1 -> showFpsDialog()
+            14 -> showAspectRatioDialog()
+            15 -> toggleStretchToRatio()
+            2 -> showPhotoFormatDialog()
+            3 -> showVideoFormatDialog()
+            4 -> showStreamFormatDialog()
+            5 -> {
+                // Focus Assistant
+                mCameraRenderer.setDigitalZoom(3.0f)
+                showCustomToast("Focus zoom (3x) enabled. Resets in 20s.")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    mCameraRenderer.setDigitalZoom(1.0f)
+                    showCustomToast("Focus: zoom reset")
+                }, 20000)
+            }
+            6 -> {
+                isEisActive = !isEisActive
+                mCameraRenderer.setEisActive(isEisActive)
+                // Reset gyro integrators
+                currentGyroX = 0f
+                currentGyroY = 0f
+                gyroTimestamp = 0L
+                showCustomToast(if (isEisActive) "EIS: stabilization on" else "EIS: off")
+            }
+            7 -> showGyroDelayDialog()
+            8 -> {
+                isShowBattery = !isShowBattery
+                layBatteryLevel.visibility = if (isShowBattery) android.view.View.VISIBLE else android.view.View.GONE
+                getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+                    .putBoolean("show_battery", isShowBattery)
+                    .apply()
+                showCustomToast(if (isShowBattery) "Battery indicator: visible" else "Battery indicator: hidden")
+            }
+            9 -> {
+                val isRotated = mCameraRenderer.isRotate180()
+                mCameraRenderer.setRotate180(!isRotated)
+                saveCameraSetting("rotate180", !isRotated)
+                showCustomToast(if (!isRotated) "Camera rotated 180\u00b0" else "Camera normal")
+            }
+            10 -> resetCameraSettingsMem()
+            11 -> showReportDialog("Camera Capabilities Report", mCameraManager.getCapabilitiesReport())
+            12 -> {
+                showCustomToast("Probing USB devices...")
+                Thread {
+                    val report = try {
+                        mCameraManager.getUsbProbeReport()
+                    } catch (e: Exception) {
+                        "Probe failed: ${e.message}"
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            showReportDialog("USB Probe", report)
+                        }
+                    }
+                }.start()
+            }
+        }
+    }
+
     private fun showModeDialog() {
         val options = arrayOf(
             "2D - Left lens",
@@ -612,6 +651,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     2 -> enter3DMode(false)
                     3 -> enter3DMode(true)
                 }
+                refreshSettingsRows()
                 dlg.dismiss()
             }
             .setNegativeButton("Cancel", null)
@@ -635,6 +675,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     .putInt("grid_mode", which)
                     .apply()
                 showCustomToast("Grid: ${gridLabel(which)}")
+                refreshSettingsRows()
                 dlg.dismiss()
             }
             .setNegativeButton("Cancel", null)
@@ -800,6 +841,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         val (ratio, label) = aspectRatios[currentAspectRatioIndex]
         mCameraRenderer.setAspectRatio(ratio)
         updateAspectLabel(label)
+        refreshSettingsRows()
         if (persist) {
             getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
                 .putInt("aspect_idx", currentAspectRatioIndex)
@@ -826,6 +868,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             .putBoolean("aspect_stretch", stretch)
             .apply()
         showCustomToast(if (stretch) "Aspect: stretch frame" else "Aspect: crop frame")
+        refreshSettingsRows()
     }
     
 
@@ -986,6 +1029,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         
         // 5. Stream Format
         val streamFormat = prefs.getInt("${cameraId}_stream_format", UVCCamera.FRAME_FORMAT_MJPEG)
+        streamFormatIdx = if (streamFormat == UVCCamera.FRAME_FORMAT_MJPEG) 0 else 1
         if (streamFormat != UVCCamera.FRAME_FORMAT_MJPEG) {
              mCameraManager.setPreviewFormat(streamFormat, currentWidth, currentHeight, currentFps)
         }
@@ -1133,6 +1177,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 currentHeight = size.height
                 mCameraManager.setResolution(currentWidth, currentHeight, currentFps)
                 mCameraRenderer.setCameraSize(currentWidth, currentHeight)
+                refreshSettingsRows()
                 // showCustomToast("Resolution: ${currentWidth}x${currentHeight}")
             }
             .show()
@@ -1145,6 +1190,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             .setItems(fpsOptions) { _, w ->
                 currentFps = fpsOptions[w].toInt()
                 mCameraManager.setResolution(currentWidth, currentHeight, currentFps)
+                refreshSettingsRows()
                 // showCustomToast("FPS set to $currentFps")
             }
             .show()
@@ -1180,6 +1226,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 }
                 saveCameraSetting("photo_format", photoSaveFormat)
                 showCustomToast("Photo Format updated")
+                refreshSettingsRows()
             }
             .show()
     }
@@ -1209,6 +1256,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 }
                 saveCameraSetting("video_format", videoSaveFormat)
                 showCustomToast("Video Format updated")
+                refreshSettingsRows()
             }
             .show()
     }
@@ -1223,6 +1271,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                      mCameraManager.setPreviewFormat(format, currentWidth, currentHeight, currentFps)
                      // showCustomToast("Stream changed to ${formats[w]}")
                 }
+                streamFormatIdx = w
+                refreshSettingsRows()
             }
             .show()
     }
@@ -2326,6 +2376,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
                     .putInt("gyro_delay_frames", gyroDelayFrames)
                     .apply()
+                refreshSettingsRows()
             }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
