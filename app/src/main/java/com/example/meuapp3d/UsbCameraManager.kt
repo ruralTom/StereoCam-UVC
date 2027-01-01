@@ -100,6 +100,7 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
         try {
             camera.open(ctrlBlock)
             Diag.log("openCamera", "camera.open() OK")
+            dumpControlSupport(camera)
 
             val supported: List<com.serenegiant.usb.Size> = try {
                 camera.supportedSizeList ?: emptyList()
@@ -692,8 +693,56 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
         } catch (e: Exception) { }
     }
 
+    /** One-shot dump of the camera's UVC processing-unit support flags and ranges. */
+    private fun dumpControlSupport(camera: UVCCamera) {
+        try {
+            // support flags are filled lazily, so force a refresh before reading them
+            try { camera.updateCameraParams() } catch (e: Exception) { Diag.log("controls", "updateCameraParams failed: ${e.message}") }
+            fun field(name: String): Int? = try {
+                val f = camera.javaClass.getDeclaredField(name)
+                f.isAccessible = true
+                f.get(camera) as? Int
+            } catch (e: Exception) { null }
+
+            fun fieldLong(name: String): Long? = try {
+                val f = camera.javaClass.getDeclaredField(name)
+                f.isAccessible = true
+                f.get(camera) as? Long
+            } catch (e: Exception) { null }
+
+            val proc = fieldLong("mProcSupports") ?: 0L
+            val ctrl = fieldLong("mControlSupports") ?: 0L
+            Diag.log("controls", "mProcSupports=0x${proc.toString(16)} mControlSupports=0x${ctrl.toString(16)}")
+            val names = listOf(
+                "Brightness" to UVCCamera.PU_BRIGHTNESS,
+                "Contrast" to UVCCamera.PU_CONTRAST,
+                "Saturation" to UVCCamera.PU_SATURATION,
+                "Sharpness" to UVCCamera.PU_SHARPNESS,
+                "Gamma" to UVCCamera.PU_GAMMA,
+                "Hue" to UVCCamera.PU_HUE,
+                "Gain" to UVCCamera.PU_GAIN,
+                "BacklightComp" to UVCCamera.PU_BACKLIGHT,
+                "WhiteBlance" to UVCCamera.PU_WB_TEMP,
+                "AutoWhiteBlance" to UVCCamera.PU_WB_TEMP_AUTO
+            )
+            for ((label, flag) in names) {
+                val supported = try { camera.checkSupportFlag(flag.toLong()) } catch (e: Exception) { false }
+                Diag.log("controls", "$label supported=$supported")
+            }
+            for (n in listOf("Brightness", "Contrast", "Saturation", "Sharpness", "Gamma", "Hue", "Gain", "WhiteBlance")) {
+                Diag.log("controls", "range $n: min=${field("m${n}Min")} max=${field("m${n}Max")} def=${field("m${n}Def")}")
+            }
+        } catch (e: Exception) {
+            Diag.log("controls", "dump failed: ${Diag.describeThrowable(e)}")
+        }
+    }
+
     private fun setPropertyIfAvailable(propertyName: String, value: Int, scale100: Boolean = false) {
-        if (mUVCCamera == null) return
+        if (mUVCCamera == null) {
+            Diag.log("prop", "set$propertyName=$value skipped (camera null)")
+            return
+        }
+        val argType = value
         try {
             if (scale100) {
                  // Try to get max/min to scale it properly (complex without direct UVCCamera fork info)
@@ -703,10 +752,12 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
             }
             // Trying field/property set via reflection since some forks don't have all setters public
             val method = mUVCCamera?.javaClass?.getMethod("set" + propertyName.replaceFirstChar { it.uppercase() }, Int::class.javaPrimitiveType)
-            method?.invoke(mUVCCamera, value)
+            method?.invoke(mUVCCamera, argType)
             updateCameraParams()
+            Diag.log("prop", "set$propertyName($argType) OK")
         } catch (e: Exception) {
             Log.e(TAG, "Property $propertyName not supported: ${e.message}")
+            Diag.log("prop", "set$propertyName($argType) FAILED: ${e.javaClass.simpleName}: ${e.message}")
         }
     }
 
@@ -727,8 +778,10 @@ class UsbCameraManager(private val context: Context, private val listener: Camer
             val methodName = "get" + propertyName.replaceFirstChar { it.uppercase() }
             val method = mUVCCamera?.javaClass?.getMethod(methodName)
             val result = method?.invoke(mUVCCamera)
+            Diag.log("prop", "$methodName() -> $result")
             return result as? Int ?: default
         } catch (e: Exception) {
+            Diag.log("prop", "get$propertyName FAILED: ${e.javaClass.simpleName}: ${e.message}")
             return default
         }
     }

@@ -27,6 +27,26 @@ performance improvements, and suggest new features!
 app (whether by adding features or editing the code), **you must mention and give proper
 credit to the original author `@niclouapps`** alongside your own name or team.
 
+### App-side color grade (the UVC adjustment sliders were dead)
+
+This camera (Novatek "DEMO1") exposes **no UVC processing unit and no camera terminal**
+(`mProcSupports = 0x0`, `mControlSupports = 0x0`), so every `setBrightness/Contrast/...`
+call is a silent no-op and every getter returns `min = max = def = 0`. That is why the old
+"Camera Adjustments" sliders appeared to snap back to 0 after hitting OK.
+
+Those entries are gone. In their place: **Camera Controls -> Color**, a panel that drives a
+fragment-shader grade:
+
+- Exposure (EV), contrast, saturation, vibrance, temperature, tint, gamma, highlights,
+  shadows, film grain
+- Eight procedural looks: Neutral, Bleach Bypass, Teal & Orange, Noir, Sepia, Faded, Cold,
+  Cyanotype
+- Presets saved as JSON in `SharedPreferences` (`ColorPrefs`), auto-applied on start and on
+  camera connect; RESET ALL clears the grade too
+
+The grade runs at the end of the fragment shader, so it is baked into the preview, photo
+captures (`glReadPixels`) and video (same GL program) without any extra copy step.
+
 ## Changes in this fork (beyond the English translation)
 
 ### 2D single-lens mode

@@ -191,6 +191,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         val savedVignette = prefs.getFloat("vignette_strength", 0.0f)
         mCameraRenderer.setVignetteStrength(savedVignette)
         mCameraRenderer.set2DEye(prefs.getInt("2d_eye", 1))
+        colorGrade = ColorPresets.loadGrade(this)
+        mCameraRenderer.setColorGrade(colorGrade)
         
         gyroDelayFrames = prefs.getInt("gyro_delay_frames", 15) // Default is 15 frames of delay
         
@@ -1203,27 +1205,20 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         findViewById<android.view.View>(R.id.layoutParallaxFine).visibility = android.view.View.GONE
         findViewById<android.view.View>(R.id.btnOpenGallery).visibility = android.view.View.GONE
 
-        val itemMap = mapOf(
-            R.id.panel_menu_exposure to "Exposure",
-            R.id.panel_menu_brightness to "Brightness",
-            R.id.panel_menu_contrast to "Contrast",
-            R.id.panel_menu_gamma to "Gamma",
-            R.id.panel_menu_white_balance to "White Balance",
-            R.id.panel_menu_saturation to "Saturation",
-            R.id.panel_menu_sharpness to "Sharpness",
-            R.id.panel_menu_backlight_comp to "WDR (Backlight)",
-            R.id.panel_menu_vignette to "Vignette Compensation",
-            R.id.panel_menu_power_freq to "Power Frequency"
-        )
-
-        itemMap.forEach { (viewId, title) ->
-            findViewById<android.view.View>(viewId).setOnClickListener {
-                showCameraAdjustmentPanel(title)
-            }
+        findViewById<android.view.View>(R.id.panel_menu_color).setOnClickListener {
+            layoutMenu.visibility = android.view.View.GONE
+            showColorPanel()
+        }
+        findViewById<android.view.View>(R.id.panel_menu_vignette).setOnClickListener {
+            showCameraAdjustmentPanel("Vignette Compensation")
         }
 
         findViewById<android.view.View>(R.id.panel_btnResetAll).setOnClickListener {
             mCameraManager.resetCameraParams()
+            colorGrade = ColorGrade()
+            ColorPresets.setActivePreset(this, null)
+            ColorPresets.saveGrade(this, colorGrade)
+            mCameraRenderer.setColorGrade(colorGrade)
             showCustomToast("All parameters reset")
             layoutMenu.visibility = android.view.View.GONE // Optional: close on reset
         }
@@ -1416,6 +1411,305 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // App-side color panel. The camera exposes no UVC processing unit, so the old
+    // "Camera Adjustments" sliders were dead (setters no-op, getters always 0).
+    // Everything here is applied in the fragment shader instead.
+    // ---------------------------------------------------------------------
+    private var colorPanelView: android.view.View? = null
+    private var colorGrade = ColorGrade()
+    private var refreshColorUi: (() -> Unit)? = null
+
+    private fun applyColorGrade() {
+        mCameraRenderer.setColorGrade(colorGrade)
+        ColorPresets.saveGrade(this, colorGrade)
+    }
+
+    private fun dismissColorPanel() {
+        colorPanelView?.let { v ->
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+        }
+        colorPanelView = null
+        refreshColorUi = null
+    }
+
+    private fun showColorPanel() {
+        if (colorPanelView != null) {
+            dismissColorPanel()
+            return
+        }
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val panel = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setBackgroundColor(0xE8000000.toInt())
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM
+            )
+        }
+
+        // Header: title + reset + close
+        val header = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        header.addView(android.widget.TextView(this).apply {
+            text = "COLOR"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(android.widget.Button(this).apply {
+            text = "RESET"
+            textSize = 11f
+            setTextColor(0xFFAAAAAA.toInt())
+            setBackgroundColor(0x00000000)
+            setOnClickListener {
+                colorGrade = ColorGrade()
+                ColorPresets.setActivePreset(this@MainActivity, null)
+                applyColorGrade()
+                refreshColorUi?.invoke()
+            }
+        })
+        header.addView(android.widget.Button(this).apply {
+            text = "CLOSE"
+            textSize = 11f
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0x00000000)
+            setOnClickListener { dismissColorPanel() }
+        })
+        panel.addView(header)
+
+        // Scrollable body: looks + sliders + presets
+        val scroll = android.widget.ScrollView(this)
+        scroll.layoutParams = android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dp(380)
+        )
+        val body = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        scroll.addView(body)
+        panel.addView(scroll)
+
+        val refreshers = mutableListOf<() -> Unit>()
+        refreshColorUi = { refreshers.forEach { it() } }
+
+        // ---- Looks (procedural, no external data) ----
+        body.addView(android.widget.TextView(this).apply {
+            text = "LOOK"
+            setTextColor(0xFF888888.toInt())
+            textSize = 10f
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        val lookScroll = android.widget.HorizontalScrollView(this)
+        val lookRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+        }
+        lookScroll.addView(lookRow)
+        body.addView(lookScroll)
+        val lookChips = mutableListOf<android.widget.TextView>()
+        fun refreshLooks() {
+            lookChips.forEachIndexed { i, tv ->
+                val sel = i == colorGrade.look
+                tv.setTextColor(if (sel) 0xFFFFFFFF.toInt() else 0xFF888888.toInt())
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (sel) 12.5f else 11.5f)
+                tv.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(if (sel) 0x44FFFFFF else 0x14FFFFFF)
+                }
+            }
+        }
+        ColorGrade.LOOK_NAMES.forEachIndexed { idx, name ->
+            val tv = android.widget.TextView(this).apply {
+                text = name
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                setOnClickListener {
+                    colorGrade.look = idx
+                    applyColorGrade()
+                    refreshLooks()
+                }
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+            }
+            lookChips.add(tv)
+            lookRow.addView(tv)
+        }
+        refreshLooks()
+        refreshers.add { refreshLooks() }
+
+        // ---- Sliders ----
+        fun addSlider(
+            label: String,
+            min: Int,
+            max: Int,
+            get: () -> Int,
+            set: (Int) -> Unit,
+            fmt: (Int) -> String
+        ) {
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            val tvLabel = android.widget.TextView(this).apply {
+                text = label
+                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 11f
+                layoutParams = android.widget.LinearLayout.LayoutParams(dp(88), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val tvVal = android.widget.TextView(this).apply {
+                setTextColor(0xFFCCCCCC.toInt())
+                textSize = 11f
+                gravity = android.view.Gravity.END
+                layoutParams = android.widget.LinearLayout.LayoutParams(dp(56), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val bar = android.widget.SeekBar(this).apply {
+                minimumHeight = dp(24)
+                this.max = max - min
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            fun sync() {
+                val v = get()
+                bar.progress = (v - min).coerceIn(0, max - min)
+                tvVal.text = fmt(v)
+            }
+            bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val v = progress + min
+                    tvVal.text = fmt(v)
+                    set(v)
+                    applyColorGrade()
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+            })
+            sync()
+            refreshers.add { sync() }
+            row.addView(tvLabel)
+            row.addView(bar)
+            row.addView(tvVal)
+            body.addView(row)
+        }
+
+        fun evFmt(v: Int) = String.format(Locale.US, "%+.2f", v / 100f)
+        fun pctFmt(v: Int) = String.format(Locale.US, "%+d%%", v)
+
+        addSlider("Exposure", -200, 200, { (colorGrade.exposure * 100).toInt() },
+            { colorGrade.exposure = it / 100f }, ::evFmt)
+        addSlider("Contrast", 0, 200, { (colorGrade.contrast * 100).toInt() },
+            { colorGrade.contrast = it / 100f }) { "${it}%" }
+        addSlider("Saturation", 0, 200, { (colorGrade.saturation * 100).toInt() },
+            { colorGrade.saturation = it / 100f }) { "${it}%" }
+        addSlider("Vibrance", -100, 100, { (colorGrade.vibrance * 100).toInt() },
+            { colorGrade.vibrance = it / 100f }, ::pctFmt)
+        addSlider("Temperature", -100, 100, { (colorGrade.temperature * 100).toInt() },
+            { colorGrade.temperature = it / 100f }, ::pctFmt)
+        addSlider("Tint", -100, 100, { (colorGrade.tint * 100).toInt() },
+            { colorGrade.tint = it / 100f }, ::pctFmt)
+        addSlider("Gamma", 50, 200, { (colorGrade.gamma * 100).toInt() },
+            { colorGrade.gamma = it / 100f }) { "%.2f".format(Locale.US, it / 100f) }
+        addSlider("Highlights", -100, 100, { (colorGrade.highlights * 100).toInt() },
+            { colorGrade.highlights = it / 100f }, ::pctFmt)
+        addSlider("Shadows", -100, 100, { (colorGrade.shadows * 100).toInt() },
+            { colorGrade.shadows = it / 100f }, ::pctFmt)
+        addSlider("Grain", 0, 100, { (colorGrade.grain * 100).toInt() },
+            { colorGrade.grain = it / 100f }) { "${it}%" }
+
+        // ---- Presets ----
+        body.addView(android.widget.TextView(this).apply {
+            text = "PRESETS"
+            setTextColor(0xFF888888.toInt())
+            textSize = 10f
+            setPadding(0, dp(10), 0, dp(4))
+        })
+        val presetRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val presetSpinner = android.widget.Spinner(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        fun buildPresetAdapter(): List<Pair<String, ColorGrade>> {
+            val list = ColorPresets.loadPresets(this@MainActivity)
+            val names = mutableListOf("Custom / unsaved")
+            names.addAll(list.map { it.first })
+            val adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, names)
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            presetSpinner.adapter = adapter
+            val active = ColorPresets.activePreset(this@MainActivity)
+            val idx = if (active != null) names.indexOf(active) else 0
+            if (idx > 0) presetSpinner.setSelection(idx)
+            presetSpinner.setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    if (position <= 0) return
+                    val entry = list.getOrNull(position - 1) ?: return
+                    colorGrade = entry.second.copyValues()
+                    ColorPresets.setActivePreset(this@MainActivity, entry.first)
+                    applyColorGrade()
+                    refreshColorUi?.invoke()
+                    refreshLooks()
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            })
+            return list
+        }
+        buildPresetAdapter()
+
+        presetRow.addView(presetSpinner)
+        presetRow.addView(android.widget.Button(this@MainActivity).apply {
+            text = "SAVE"
+            textSize = 11f
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0x33FFFFFF)
+            setOnClickListener {
+                val edit = android.widget.EditText(this@MainActivity).apply {
+                    hint = "Preset name"
+                    setSingleLine()
+                }
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Save preset")
+                    .setView(edit)
+                    .setPositiveButton("Save") { _, _ ->
+                        val name = edit.text.toString().trim().ifEmpty { "Preset " + System.currentTimeMillis() % 10000 }
+                        ColorPresets.savePreset(this@MainActivity, name, colorGrade)
+                        buildPresetAdapter()
+                        showCustomToast("Saved: $name")
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
+        presetRow.addView(android.widget.Button(this@MainActivity).apply {
+            text = "DELETE"
+            textSize = 11f
+            setTextColor(0xFFFFAAAA.toInt())
+            setBackgroundColor(0x00000000)
+            setOnClickListener {
+                val active = ColorPresets.activePreset(this@MainActivity)
+                if (active == null) {
+                    showCustomToast("No preset selected")
+                } else {
+                    ColorPresets.deletePreset(this@MainActivity, active)
+                    buildPresetAdapter()
+                    showCustomToast("Deleted: $active")
+                }
+            }
+        })
+        body.addView(presetRow)
+
+        val root = findViewById<android.view.ViewGroup>(android.R.id.content)
+        root.addView(panel)
+        colorPanelView = panel
+    }
+
     private fun createSeekBarListener(tvValue: android.widget.TextView, action: (Int) -> Unit): android.widget.SeekBar.OnSeekBarChangeListener {
         return object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
@@ -1601,6 +1895,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         
         // Load persistent settings for this camera
         loadCameraSettings()
+        mCameraRenderer.setColorGrade(colorGrade)
         armFrameWatchdog(0)
     }
 

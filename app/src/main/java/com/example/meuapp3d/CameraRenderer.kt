@@ -86,6 +86,21 @@ class CameraRenderer(private val listener: RendererListener, private val context
     private var mEisActiveHandle = 0
     private var mEisOffsetHandle = 0
 
+    // Color grade state + uniform handles
+    private var mGrade = ColorGrade()
+    private var mExposureHandle = 0
+    private var mContrastHandle = 0
+    private var mSaturationHandle = 0
+    private var mVibranceHandle = 0
+    private var mTemperatureHandle = 0
+    private var mTintHandle = 0
+    private var mGammaHandle = 0
+    private var mHighlightsHandle = 0
+    private var mShadowsHandle = 0
+    private var mGrainHandle = 0
+    private var mSeedHandle = 0
+    private var mLookHandle = 0
+
     // Recording
     private var mRecorder: VideoRecorder? = null
     private var mIsRecording = false
@@ -567,7 +582,97 @@ class CameraRenderer(private val listener: RendererListener, private val context
             uniform int uRotate180;
             uniform int uEisActive;
             uniform vec2 uEisOffset;
-            
+
+            // Color grade (app-side: the camera exposes no UVC processing unit)
+            uniform float uExposure;
+            uniform float uContrast;
+            uniform float uSaturation;
+            uniform float uVibrance;
+            uniform float uTemperature;
+            uniform float uTint;
+            uniform float uGamma;
+            uniform float uHighlights;
+            uniform float uShadows;
+            uniform float uGrain;
+            uniform float uSeed;
+            uniform int uLook;
+
+            vec3 applyLookGrade(int look, vec3 c) {
+                float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                if (look == 1) { // Bleach Bypass
+                    c = mix(c, vec3(l), 0.45);
+                    c = (c - 0.5) * 1.25 + 0.5;
+                } else if (look == 2) { // Teal & Orange
+                    float s = 1.0 - smoothstep(0.0, 0.55, l);
+                    float h = smoothstep(0.45, 1.0, l);
+                    c += vec3(-0.02, 0.05, 0.09) * s;
+                    c += vec3(0.11, 0.03, -0.06) * h;
+                } else if (look == 3) { // Noir
+                    float n = pow(clamp(l, 0.0, 1.0), 1.25);
+                    c = vec3(n);
+                    c = (c - 0.5) * 1.2 + 0.5;
+                } else if (look == 4) { // Sepia
+                    c = vec3(
+                        dot(c, vec3(0.393, 0.769, 0.189)),
+                        dot(c, vec3(0.349, 0.686, 0.168)),
+                        dot(c, vec3(0.272, 0.534, 0.131))
+                    );
+                } else if (look == 5) { // Faded
+                    c = mix(vec3(l), c, 0.82);
+                    c = c * 0.86 + 0.09;
+                } else if (look == 6) { // Cold
+                    c *= vec3(0.90, 1.00, 1.14);
+                } else if (look == 7) { // Cyanotype
+                    float n = clamp(l, 0.0, 1.0);
+                    c = vec3(n * 0.55, n * 0.80, n * 1.15) + vec3(0.02, 0.05, 0.12);
+                }
+                return c;
+            }
+
+            vec3 gradeColor(vec3 c) {
+                c = max(c, 0.0);
+
+                // Exposure in stops
+                c *= exp2(uExposure);
+
+                // White balance: simple channel gains
+                c.r *= 1.0 + uTemperature * 0.25;
+                c.b *= 1.0 - uTemperature * 0.25;
+                c.g *= 1.0 + uTint * 0.18;
+                c.r *= 1.0 - uTint * 0.09;
+                c.b *= 1.0 - uTint * 0.09;
+
+                // Shadows / highlights
+                float l0 = dot(clamp(c, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722));
+                c += uHighlights * smoothstep(0.45, 1.0, l0) * 0.5;
+                c += uShadows * (1.0 - smoothstep(0.0, 0.55, l0)) * 0.5;
+
+                // Contrast around mid grey
+                c = (c - 0.5) * uContrast + 0.5;
+
+                // Saturation
+                float l1 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                c = mix(vec3(l1), c, uSaturation);
+
+                // Vibrance: boost the least saturated pixels more
+                float mx = max(c.r, max(c.g, c.b));
+                float mn = min(c.r, min(c.g, c.b));
+                float sat = clamp(mx - mn, 0.0, 1.0);
+                c = mix(vec3(l1), c, 1.0 + uVibrance * (1.0 - sat));
+
+                // Gamma
+                c = pow(max(c, 0.0), vec3(1.0 / max(uGamma, 0.01)));
+
+                // Procedural look
+                c = applyLookGrade(uLook, c);
+
+                // Film grain (animated per frame via uSeed)
+                float n = fract(sin(dot(vTextureCoord + vec2(uSeed * 0.137, uSeed * 0.311), vec2(12.9898, 78.233))) * 43758.5453);
+                c += (n - 0.5) * uGrain * 0.20;
+
+                return clamp(c, 0.0, 1.0);
+            }
+
             void main() {
                 vec2 uv = vTextureCoord;
                 
@@ -743,6 +848,9 @@ class CameraRenderer(private val listener: RendererListener, private val context
                     }
                     gl_FragColor = color;
                 }
+
+                // Final color grade: applies to preview, photos and video alike
+                gl_FragColor.rgb = gradeColor(gl_FragColor.rgb);
             }
         """
         
@@ -785,6 +893,18 @@ class CameraRenderer(private val listener: RendererListener, private val context
         mRotate180Handle = GLES20.glGetUniformLocation(mProgramId, "uRotate180")
         mEisActiveHandle = GLES20.glGetUniformLocation(mProgramId, "uEisActive")
         mEisOffsetHandle = GLES20.glGetUniformLocation(mProgramId, "uEisOffset")
+        mExposureHandle = GLES20.glGetUniformLocation(mProgramId, "uExposure")
+        mContrastHandle = GLES20.glGetUniformLocation(mProgramId, "uContrast")
+        mSaturationHandle = GLES20.glGetUniformLocation(mProgramId, "uSaturation")
+        mVibranceHandle = GLES20.glGetUniformLocation(mProgramId, "uVibrance")
+        mTemperatureHandle = GLES20.glGetUniformLocation(mProgramId, "uTemperature")
+        mTintHandle = GLES20.glGetUniformLocation(mProgramId, "uTint")
+        mGammaHandle = GLES20.glGetUniformLocation(mProgramId, "uGamma")
+        mHighlightsHandle = GLES20.glGetUniformLocation(mProgramId, "uHighlights")
+        mShadowsHandle = GLES20.glGetUniformLocation(mProgramId, "uShadows")
+        mGrainHandle = GLES20.glGetUniformLocation(mProgramId, "uGrain")
+        mSeedHandle = GLES20.glGetUniformLocation(mProgramId, "uSeed")
+        mLookHandle = GLES20.glGetUniformLocation(mProgramId, "uLook")
     }
     
     // ...
@@ -817,6 +937,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
     }
     
     private fun drawFrame(viewportW: Int, viewportH: Int) {
+        mDrawCount++
         GLES20.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         
@@ -911,6 +1032,19 @@ class CameraRenderer(private val listener: RendererListener, private val context
         GLES20.glUniform1i(mRotate180Handle, if (mRotate180) 1 else 0)
         GLES20.glUniform1i(mEisActiveHandle, if (mEisActive) 1 else 0)
         GLES20.glUniform2f(mEisOffsetHandle, mEisOffsetX, mEisOffsetY)
+
+        GLES20.glUniform1f(mExposureHandle, mGrade.exposure)
+        GLES20.glUniform1f(mContrastHandle, mGrade.contrast)
+        GLES20.glUniform1f(mSaturationHandle, mGrade.saturation)
+        GLES20.glUniform1f(mVibranceHandle, mGrade.vibrance)
+        GLES20.glUniform1f(mTemperatureHandle, mGrade.temperature)
+        GLES20.glUniform1f(mTintHandle, mGrade.tint)
+        GLES20.glUniform1f(mGammaHandle, mGrade.gamma)
+        GLES20.glUniform1f(mHighlightsHandle, mGrade.highlights)
+        GLES20.glUniform1f(mShadowsHandle, mGrade.shadows)
+        GLES20.glUniform1f(mGrainHandle, mGrade.grain)
+        GLES20.glUniform1f(mSeedHandle, (mDrawCount % 1024).toFloat())
+        GLES20.glUniform1i(mLookHandle, mGrade.look)
         
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         
@@ -918,6 +1052,18 @@ class CameraRenderer(private val listener: RendererListener, private val context
         GLES20.glDisableVertexAttribArray(mTextureCoordHandle)
     }
     
+    private var mDrawCount = 0L
+
+    /** Applies the app-side color grade (shader stage). */
+    fun setColorGrade(grade: ColorGrade) {
+        synchronized(mSync) {
+            mGrade = grade.copy()
+            requestRender = true
+        }
+    }
+
+    fun getColorGrade(): ColorGrade = synchronized(mSync) { mGrade.copy() }
+
     fun setAspectRatio(ratio: Float) {
         synchronized(mSync) {
             mAspectRatio = ratio
