@@ -98,6 +98,12 @@ If we later bundle a small LUT pack, take it from the MIT collection and add its
 Nothing here can be validated with the phone alone; the phone runs the app, the shaders
 compile, and the UI state persists, but there is no frame being drawn.
 
+> Updated 2026-12-31: the phone camera is now a capture source (Advanced Settings -> Camera
+> source), so a live frame no longer requires the UVC device. Crop geometry, aspect stretch,
+> the grid rect, the 2D single-lens crop and the grade can all be checked on the phone's own
+> lenses. Still UVC-only below: real stream formats (MJPEG vs YUV), the DEMO1's dead
+> processing unit, and the 32:9 / dual-stream capture math.
+
 - **Aspect crop geometry** — 1:1 / 4:3 / 3:2 / 16:9 / 21:9 / 32:9 must crop for real (no
   squash) in 2D, SBS and Anaglyph; `uCropOffset`/`uCropScale` must stay per-eye in SBS.
 - **Aspect Stretch toggle** — flipping it must visibly letterbox/crop vs stretch on a live

@@ -88,6 +88,13 @@ Rules:
   the state indicator).
 - Sub-dialogs stay `AlertDialog`s with `MonochromaticDialogTheme`; pickers use
   `setSingleChoiceItems` so the current selection is marked with a radio dot.
+- Rows that only make sense for the USB source are hidden rather than disabled: while a
+  phone camera is live the CAPTURE section drops Resolution, Frame rate and Stream format,
+  and the Phone fallback switch only shows when the source is USB (it is the USB-missing
+  behaviour, not a property of the phone lens). The Camera source summary carries the
+  state: the lens label, or "<label> (fallback)" when the stream came from the fallback.
+- The CAPTURE section is ordered Camera source -> Phone fallback -> Mode, so the source is
+  picked before anything that depends on it.
 
 ### Dialogs
 

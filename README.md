@@ -64,6 +64,31 @@ default, switchable under Advanced Settings -> 2D Lens) and scales it back to no
 aspect. A camera that already delivers 16:9 is passed through untouched. Photos and video
 in 2D mode save a normal single frame instead of a side-by-side double image.
 
+### Phone camera as a capture source
+The phone's own cameras are a second source, so the app is usable (and its crop, grade,
+grid and aspect math testable) without the USB box attached. Advanced Settings -> Camera
+source lists the USB stereo camera plus one entry per phone lens: the rear wide, the rear
+ultra-wide and the telephoto are separate entries, each labelled by its 35 mm-equivalent
+focal length ("Rear wide · 24 mm"), and the front camera last. On devices that expose a
+logical camera with physical sub-cameras the lenses are enumerated through
+`physicalCameraIds`; duplicate-focal "virtual crop" entries are dropped.
+
+The choice persists (`camera_source`, default `usb`). While a phone camera is live the
+UVC-only rows (Resolution, Frame rate, Stream format) are hidden, and the 3D modes stay
+USB-only: picking one shows "3D needs the USB stereo camera". A phone stream is fed into
+the same Surface the UVC camera uses, so the GL pipeline is unchanged; the renderer only
+gained an input rotation (`uInputRotation`, quarter-turns clocked the way
+`SENSOR_ORIENTATION` is defined) plus a mirror flag for the front camera's selfie preview.
+Orientation is recomputed when the display rotates (the activity handles rotation itself,
+so the app also listens for display changes).
+
+**Fallback to the phone:** Advanced Settings -> Phone fallback (default on) uses the main
+rear camera whenever the USB source is selected and nothing is attached - at launch, when
+the UVC device detaches, or when the toggle is switched on. A toast names the camera it
+fell back to ("No USB camera — using Rear wide · 24 mm"), the Camera source row shows
+"(fallback)" next to the label, and switching the toggle off drops the phone stream and
+waits for the USB device again.
+
 ### Composition grid follows the picture
 The grid overlay used to be laid out against the whole view, so with any aspect other than
 AUTO the guide lines ran out into the black bars instead of sitting on the image.

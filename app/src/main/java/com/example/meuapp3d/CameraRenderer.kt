@@ -47,7 +47,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
     
     // Camera Surface (Input)
     private var mCameraTextureId = -1
-    private var mCameraSurfaceTexture: SurfaceTexture? = null
+    @Volatile private var mCameraSurfaceTexture: SurfaceTexture? = null
     private var mCameraSurface: Surface? = null
     
     // EGL
@@ -69,6 +69,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
     private var mVignetteStrengthHandle = 0
     private var mSTMatrixHandle = 0
     private var mRotate180Handle = 0
+    private var mInputRotationHandle = 0
+    private var mInputMirrorHandle = 0
     
     private val mSTMatrix = FloatArray(16)
     private val mMVPMatrix = FloatArray(16)
@@ -91,6 +93,11 @@ class CameraRenderer(private val listener: RendererListener, private val context
     // true  = squeeze the whole frame into the chosen aspect (anamorphic stretch)
     private var mStretchToRatio = false
     private var mRotate180 = false
+    // Quarter-turns applied to the incoming texture before anything else.
+    // Used by the phone camera: Camera2 hands over sensor-oriented buffers.
+    private var mInputRotation = 0
+    // Front-facing phone camera preview is mirrored, like the stock camera app.
+    private var mInputMirror = false
     
     // EIS
     private var mEisActive = false
@@ -608,6 +615,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
             uniform vec2 uCropScale;  // size of that window (1,1 = no crop)
             uniform float uVignetteStrength;
             uniform int uRotate180;
+            uniform int uInputRotation; // 0..3 quarter-turns clockwise
+            uniform int uInputMirror;   // 1 = mirror left/right (front camera)
             uniform int uEisActive;
             uniform vec2 uEisOffset;
 
@@ -703,6 +712,17 @@ class CameraRenderer(private val listener: RendererListener, private val context
 
             void main() {
                 vec2 uv = vTextureCoord;
+                
+                if (uInputRotation == 1) {
+                    uv = vec2(1.0 - uv.y, uv.x);
+                } else if (uInputRotation == 2) {
+                    uv = vec2(1.0 - uv.x, 1.0 - uv.y);
+                } else if (uInputRotation == 3) {
+                    uv = vec2(uv.y, 1.0 - uv.x);
+                }
+                if (uInputMirror == 1) {
+                    uv.x = 1.0 - uv.x;
+                }
                 
                 if (uRotate180 == 1) {
                     uv.x = 1.0 - uv.x;
@@ -929,6 +949,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
         mCropScaleHandle = GLES20.glGetUniformLocation(mProgramId, "uCropScale")
         mVignetteStrengthHandle = GLES20.glGetUniformLocation(mProgramId, "uVignetteStrength")
         mRotate180Handle = GLES20.glGetUniformLocation(mProgramId, "uRotate180")
+        mInputRotationHandle = GLES20.glGetUniformLocation(mProgramId, "uInputRotation")
+        mInputMirrorHandle = GLES20.glGetUniformLocation(mProgramId, "uInputMirror")
         mEisActiveHandle = GLES20.glGetUniformLocation(mProgramId, "uEisActive")
         mEisOffsetHandle = GLES20.glGetUniformLocation(mProgramId, "uEisOffset")
         mExposureHandle = GLES20.glGetUniformLocation(mProgramId, "uExposure")
@@ -1098,6 +1120,8 @@ class CameraRenderer(private val listener: RendererListener, private val context
         GLES20.glUniform2f(mCropScaleHandle, cropScaleX, cropScaleY)
         GLES20.glUniform1f(mVignetteStrengthHandle, mVignetteStrength)
         GLES20.glUniform1i(mRotate180Handle, if (mRotate180) 1 else 0)
+        GLES20.glUniform1i(mInputRotationHandle, mInputRotation)
+        GLES20.glUniform1i(mInputMirrorHandle, if (mInputMirror) 1 else 0)
         GLES20.glUniform1i(mEisActiveHandle, if (mEisActive) 1 else 0)
         GLES20.glUniform2f(mEisOffsetHandle, mEisOffsetX, mEisOffsetY)
 
@@ -1196,6 +1220,36 @@ class CameraRenderer(private val listener: RendererListener, private val context
     }
     
     fun isRotate180(): Boolean = mRotate180
+    
+    // Buffer size of the input SurfaceTexture (set before the phone camera session
+    // starts; the USB path sets its own size on the surface it is given).
+    fun setInputBufferSize(width: Int, height: Int) {
+        val st = mCameraSurfaceTexture ?: return
+        try {
+            st.setDefaultBufferSize(width, height)
+        } catch (e: Exception) {
+            Diag.log("renderer", "setDefaultBufferSize failed: ${e.message}")
+        }
+    }
+
+    // Sensor orientation compensation for the phone camera (0, 90, 180, 270).
+    // Positive degrees rotate the picture clockwise, matching SENSOR_ORIENTATION.
+    fun setInputRotation(degrees: Int) {
+        synchronized(mSync) {
+            mInputRotation = ((degrees / 90) % 4 + 4) % 4
+            requestRender = true
+            mSync.notifyAll()
+        }
+    }
+
+    fun setInputMirror(mirror: Boolean) {
+        synchronized(mSync) {
+            if (mInputMirror == mirror) return
+            mInputMirror = mirror
+            requestRender = true
+            mSync.notifyAll()
+        }
+    }
     
     fun setVignetteStrength(strength: Float) {
         synchronized(mSync) {
