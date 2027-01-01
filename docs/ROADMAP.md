@@ -135,3 +135,31 @@ compile, and the UI state persists, but there is no frame being drawn.
   reusing the parallax panel. Preview-cost friendly version: warp only, no depth net —
   a fixed "pop-out" ramp (near at the bottom, far at the top) already looks like the
   old 2D-to-3D TV conversions.
+
+## 6. Tom's list, 2027-01-01 (phone call / next session)
+
+Recorded verbatim-ish at 02:49 from Tom after a session with the phone camera build
+(`e74b458`). None of it started yet.
+
+1. **Gallery button disappears going through the colour tones.** Walking the look/filter
+   picker (Advanced Settings -> colour/looks) hides the gallery button at the bottom, and it
+   doesn't come back until the menu is left some other way. Something in the look-panel show
+   path is toggling views it shouldn't (the gallery button `btnOpenGallery` is probably
+   being hidden by the same code that hides the 3D-only controls, or by a panel that sets
+   HUD visibility).
+2. **Filter / image adjustment panel covers the whole screen.** You can't see what the look
+   does while you're picking it. Wants it as a side sheet or bottom strip so the preview
+   stays visible behind/above it while adjusting. (Design: preview pinned to one side, panel
+   the other, or a translucent overlay with the preview clipped above it.)
+3. **White balance quick button, top-left** on the camera screen: Auto (if the source
+   supports it), Tungsten, Daylight, Fluorescent/CFL, Cloudy, Shade. Same family as the
+   looks presets but as a one-tap HUD control next to the source picker.
+4. **Custom white balance by colour temperature** - a Kelvin slider (e.g. 2000-10000 K)
+   with a tint nudge, likely living in the same popup as the presets.
+
+Note for whoever picks this up: the colour work is all shader-side (`ColorGrade.kt` +
+`uTemp`/`uTint` uniforms in `CameraRenderer.kt`), so both (3) and (4) are pre-set tuples of
+the temperature/tint pair that already exists - the preset table is the whole feature, plus
+a HUD button and a slider for the custom case. Auto white balance is a no-op on the UVC
+unit (no camera terminal, see the top of this file) and on phone lenses the Camera2 pipeline
+does its own AWB, so "Auto" for us means temp=0/tint=0.
