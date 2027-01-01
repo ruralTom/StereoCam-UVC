@@ -359,6 +359,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
             menu.add("Change FPS ($currentFps)" to 1)
             menu.add("Aspect Ratio (${aspectRatios[currentAspectRatioIndex].second})" to 14)
             menu.add("Aspect Stretch " + (if (mCameraRenderer.isStretchToRatio()) "[ON]" else "[OFF]") to 15)
+            menu.add("Composition Grid (${gridLabel(gridMode)})" to 17)
             if (is3DActive) {
                 menu.add("3D Photo Format ($photoFormatStr)" to 2)
                 menu.add("3D Video Format ($videoFormatStr)" to 3)
@@ -380,6 +381,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                 .setItems(options) { _, which ->
                     when (actionIds[which]) {
                         16 -> showModeDialog()
+                        17 -> showGridDialog()
                         0 -> showResolutionDialog()
                         1 -> showFpsDialog()
                         14 -> showAspectRatioDialog()
@@ -532,6 +534,8 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         // Aspect stretch lives in Advanced Settings too
         val prefs = getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE)
         mCameraRenderer.setStretchToRatio(prefs.getBoolean("aspect_stretch", false))
+        gridMode = prefs.getInt("grid_mode", 0)
+        findViewById<GridOverlayView>(R.id.gridOverlay).mode = gridMode
     }
 
     // ---- 2D / 3D mode split -------------------------------------------------
@@ -608,6 +612,29 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
                     2 -> enter3DMode(false)
                     3 -> enter3DMode(true)
                 }
+                dlg.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun gridLabel(mode: Int): String = when (mode) {
+        1 -> "Thirds"
+        2 -> "Golden"
+        else -> "Off"
+    }
+
+    private fun showGridDialog() {
+        val options = arrayOf("Off", "Rule of thirds", "Golden ratio")
+        android.app.AlertDialog.Builder(this, R.style.MonochromaticDialogTheme)
+            .setTitle("Composition Grid")
+            .setSingleChoiceItems(options, gridMode) { dlg, which ->
+                gridMode = which
+                findViewById<GridOverlayView>(R.id.gridOverlay).mode = which
+                getSharedPreferences("MeuApp3D_Prefs", MODE_PRIVATE).edit()
+                    .putInt("grid_mode", which)
+                    .apply()
+                showCustomToast("Grid: ${gridLabel(which)}")
                 dlg.dismiss()
             }
             .setNegativeButton("Cancel", null)
@@ -746,6 +773,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
 
     
     private var currentAspectRatioIndex = 0
+    private var gridMode = 0
     private val aspectRatios = arrayOf(
         Pair(0f, "AUTO"),
         Pair(1.0f, "1:1"),
