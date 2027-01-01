@@ -263,7 +263,7 @@ class PhoneCameraManager(private val context: Context, private val listener: Lis
             val stateCallback = object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
                     device = camera
-                    createSession(camera, source, target, chars, size, rotation, h)
+                    createSession(camera, source, target, chars, size, rotation, displayDeg, h)
                 }
 
                 override fun onDisconnected(camera: CameraDevice) {
@@ -313,12 +313,21 @@ class PhoneCameraManager(private val context: Context, private val listener: Lis
         }
     }
 
-    private fun rotationFor(sensorOrientation: Int, displayDeg: Int, front: Boolean): Int =
-        if (front) {
-            (sensorOrientation + displayDeg) % 360
-        } else {
-            (sensorOrientation - displayDeg + 360) % 360
-        }
+    // The camera's SurfaceTexture transform matrix is applied by the renderer (the buffer
+    // arrives transposed: 90 degrees plus the GL row-order flip). Measured on the Pixel 7
+    // Pro, the (sensor - display) model then lands a quarter turn clockwise of upright, so
+    // the shader corrects one more quarter turn the other way.
+    // The front sensor's orientation (270 here, against 90 on the rear) already carries the
+    // facing difference, so the same subtraction serves both lenses; the "+ display" form
+    // the Camera2 samples use came out 180 degrees off on the front camera.
+    private fun rotationFor(sensorOrientation: Int, displayDeg: Int, front: Boolean): Int {
+        val base = (sensorOrientation - displayDeg + 360) % 360
+        return (base + PHONE_ROTATION_OFFSET) % 360
+    }
+
+    private companion object {
+        const val PHONE_ROTATION_OFFSET = 90
+    }
 
     private fun createSession(
         camera: CameraDevice,
@@ -327,6 +336,7 @@ class PhoneCameraManager(private val context: Context, private val listener: Lis
         chars: CameraCharacteristics,
         size: Size,
         rotation: Int,
+        displayDeg: Int,
         h: Handler
     ) {
         val sessionCallback = object : CameraCaptureSession.StateCallback() {
@@ -350,11 +360,13 @@ class PhoneCameraManager(private val context: Context, private val listener: Lis
                     }
                     s.setRepeatingRequest(builder.build(), null, h)
 
-                    // The stream is sensor-oriented; report the orientation the renderer
-                    // will see after the input rotation is applied.
-                    val quarter = rotation == 90 || rotation == 270
-                    val w = if (quarter) size.height else size.width
-                    val hgt = if (quarter) size.width else size.height
+                    // Report the stream's shape in the display's own axes: the renderer
+                    // fits that ratio against the viewport, which is in display coordinates.
+                    // Landscape display -> the raw sensor raster (1920x1080) is already wide;
+                    // portrait display -> it is shown turned, so the ratio inverts.
+                    val landscape = displayDeg == 90 || displayDeg == 270
+                    val w = if (landscape) size.width else size.height
+                    val hgt = if (landscape) size.height else size.width
                     listener.onPhoneCameraConnected(source, w, hgt, rotation)
                 } catch (e: Exception) {
                     Log.e(TAG, "starting preview failed", e)

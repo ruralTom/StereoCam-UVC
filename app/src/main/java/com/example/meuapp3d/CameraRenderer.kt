@@ -73,6 +73,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
     private var mInputMirrorHandle = 0
     
     private val mSTMatrix = FloatArray(16)
+    private var mLastSTMatrix: String = ""
     private val mMVPMatrix = FloatArray(16)
     
     // State
@@ -304,6 +305,7 @@ class CameraRenderer(private val listener: RendererListener, private val context
             if (mIsRunning) {
                 mCameraSurfaceTexture?.updateTexImage()
                 mCameraSurfaceTexture?.getTransformMatrix(mSTMatrix)
+                logSTMatrixIfChanged()
                 
                 // Draw to Display
                 GLES20.glViewport(0, 0, mViewWidth, mViewHeight)
@@ -322,6 +324,14 @@ class CameraRenderer(private val listener: RendererListener, private val context
         releaseGL()
     }
     
+    private fun logSTMatrixIfChanged() {
+        val txt = mSTMatrix.joinToString(",") { String.format(java.util.Locale.US, "%.3f", it) }
+        if (txt != mLastSTMatrix) {
+            mLastSTMatrix = txt
+            Diag.log("phone", "stmatrix $txt")
+        }
+    }
+
     private fun handleRecording() {
         if (mRecordingStartRequest) {
             mRecordingStartRequest = false

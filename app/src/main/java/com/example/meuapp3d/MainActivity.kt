@@ -580,6 +580,7 @@ class MainActivity : AppCompatActivity(), UsbCameraManager.CameraListener {
         currentWidth = width
         currentHeight = height
         mCameraRenderer.setInputRotation(rotationDeg)
+        // Front preview mirrors like the stock camera app; the rear lenses stay as shot.
         mCameraRenderer.setInputMirror(source.front)
         mCameraRenderer.setCameraSize(width, height)
         mCameraRenderer.setColorGrade(colorGrade)
